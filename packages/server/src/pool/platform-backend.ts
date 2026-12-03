@@ -14,6 +14,7 @@ import {Readable} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
 import {spawn, spawnSync} from 'node:child_process';
 import {extractZipSafe,extractUvTarGz} from './archive.js';
+import {installPoolGifBackendPatch} from './backend-gif-patch.js';
 
 export const SOURCE_COMMIT='92dd80e91543157d36a4ddad60e765c5293760e9';
 export const UV_VERSION='0.9.13';
@@ -424,6 +425,12 @@ export class PlatformBackend{
     if(!fs.existsSync(python))throw Error('未找到隔离 Python 虚拟环境：'+python);
     this._confirmPython(venv,marker,'managed-3.13');
   }
+  /** 把固定后端补到支持 GPT Image 2.6 系列；重复启动会跳过已打补丁的源码。 */
+  _installBackendPatch(){
+    if(!fs.existsSync(path.join(this.paths.source,'api','ai.py')))return;
+    const result=installPoolGifBackendPatch(this.paths.source);
+    if(!result.skipped)this.message='已应用 GPT Image 2.6 模型补丁';
+  }
   /** Trust the environment only after checking it, never the command exit code alone. */
   _confirmPython(venv,marker,suffix='repaired'){
     const issue=pythonEnvIssue(this.paths,this.spec);
@@ -435,6 +442,7 @@ export class PlatformBackend{
     this.phase='repairing';this.message='检查并修复本机 Python 运行环境…';
     await this._setupUv();
     await this._setupSource();
+    this._installBackendPatch();
     await this._installPython();
     this.phase='stopped';this.message='Python 运行环境已就绪';
     return this.status();
@@ -461,6 +469,8 @@ export class PlatformBackend{
     if(!this.autoStart){this.phase='disabled';this.message='自动启动已关闭';return this.status()}
     this.adopted=false;
     this.key=ensureManagedFiles(this.paths,process.env.CANVAS_POOL_KEY||'');
+    // 源码已在本地时先补模型目录；已运行的旧后端仍需重启后才会加载新代码。
+    this._installBackendPatch();
     // A backend orphaned by a crashed app still serves correctly; adopting it
     // avoids a false "port in use" failure and a second Python process.
     const existing=await this._probeExisting();
@@ -475,6 +485,7 @@ export class PlatformBackend{
     }
     await this._setupUv();if(this.stopping)throw Error('取消启动');
     await this._setupSource();if(this.stopping)throw Error('取消启动');
+    this._installBackendPatch();
     await this._installPython();if(this.stopping)throw Error('取消启动');
     this.phase='starting';this.message='启动本机号池 API';
     await this.portProbe(this.port);

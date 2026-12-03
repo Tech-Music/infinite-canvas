@@ -46,6 +46,7 @@ export function ConfigAccountPool() {
     const [proxy, setProxy] = useState("");
     const [busy, setBusy] = useState("");
     const [error, setError] = useState("");
+    const channels = useConfigStore((state) => state.config.channels);
 
     const refreshStatus = async () => {
         const data = await callPool({ action: "status" }) as unknown as PoolStatus;
@@ -109,17 +110,23 @@ export function ConfigAccountPool() {
         let groups = base.groups.length ? base.groups : [createModelGroup({ name: "默认账号" })];
         const needsKey = !groups[0].apiKey && !groups[0].hasApiKey;
         if (needsKey) groups = groups.map((group, index) => index === 0 ? { ...group, apiKey: data.apiKey, hasApiKey: true } : group);
-        const hadModels = groups[0].models.length > 0;
         let models: string[] = [];
         try {
             models = (await callPool({ action: "models" }) as unknown as { models: string[] }).models ?? [];
         } catch { /* 没有可用账号时模型列表可能为空，稍后可手动拉取 */ }
-        if (models.length && !hadModels) groups = groups.map((group, index) => index === 0 ? { ...group, models: models.map(detectChannelModel) } : group);
+        const existingNames = new Set(groups[0].models.map((model) => model.name));
+        const additions = models.filter((name) => !name.startsWith("chatgpt_alpha_model_external_access_reserved") && !existingNames.has(name));
+        if (additions.length) groups = groups.map((group, index) => index === 0 ? { ...group, models: [...group.models, ...additions.map(detectChannelModel)] } : group);
         const channel = { ...base, groups };
         await updateChannels(existing ? current.map((item) => item.id === channel.id ? channel : item) : [...current, channel]);
+        const firstGroup = channel.groups[0];
+        const currentImageModel = useConfigStore.getState().config.imageModel;
+        if (firstGroup?.models.some((model) => model.name === "gpt-image-2.6") && (!currentImageModel || currentImageModel === `${firstGroup.id}::gpt-image-2`)) {
+            useConfigStore.getState().updateConfig("imageModel", `${firstGroup.id}::gpt-image-2.6`);
+        }
         if (focus) useConfigStore.setState({ configSelection: { tab: "builtin:channels", channelId: channel.id, groupId: channel.groups[0]?.id } });
         if (!existing) toast.success("已自动连接内置号池渠道", workbenchMessageOptions.success);
-        else if (models.length && !hadModels) toast.success("内置号池渠道已补充模型", workbenchMessageOptions.success);
+        else if (additions.length) toast.success(`内置号池渠道已补充 ${additions.length} 个模型`, workbenchMessageOptions.success);
         else toast.success("内置号池渠道已连接", workbenchMessageOptions.success);
     };
     const autoConnect = async () => {
@@ -187,6 +194,8 @@ export function ConfigAccountPool() {
     const phaseTone: Tone = ready ? "success" : status?.phase === "error" ? "error" : running.has(status?.phase ?? "") ? "pending" : "muted";
     const phaseLabel = status ? ({ ready: "运行中", idle: "未启动", downloading: "下载运行环境", installing: "安装依赖", starting: "启动中", restarting: "重启中", error: "启动失败", disabled: "已停用" }[status.phase] ?? status.phase) : "读取中";
     const totalQuota = accounts.reduce((sum, account) => sum + account.quota, 0);
+    const poolChannel = status ? channels.find((channel) => channel.baseUrl === `${status.baseUrl}/v1`) : undefined;
+    const poolModelCount = poolChannel?.groups.reduce((sum, group) => sum + group.models.length, 0) ?? 0;
 
     return <div className={`${styles.channels} settings-network generation-workspace-controls mx-auto flex w-full max-w-[1080px] flex-col gap-6 px-4 py-4 sm:px-7 sm:py-6`}>
         <p className="m-0 max-w-[72ch] text-sm leading-[22px] text-(--channel-secondary)">把本机 ChatGPT 账号组织成号池，供画布渠道调用。密码和 2FA 只保存在本机，不会回显。</p>
@@ -202,6 +211,7 @@ export function ConfigAccountPool() {
                     <span><b className="font-semibold text-(--workbench-elevated-text)">{vault.length}</b> 待授权</span>
                     <span><b className="font-semibold text-(--workbench-elevated-text)">{accounts.length}</b> 已入池</span>
                     <span><b className="font-semibold text-(--workbench-elevated-text)">{totalQuota}</b> 总额度</span>
+                    <span>{poolChannel ? <><b className="font-semibold text-(--workbench-elevated-text)">{poolModelCount}</b> 内置模型</> : "内置号池未连接"}</span>
                 </span>
             </div>
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-(--channel-line) px-4 py-2.5">
