@@ -143,7 +143,7 @@ export function CreateAgentGenerationCard({ item, config, log, actions, onConfir
                         </PopoverTrigger>
                         <PopoverContent align="start" side="top" collisionPadding={12} onOpenAutoFocus={(event) => event.preventDefault()}
                             className="thin-scrollbar max-h-[min(560px,var(--radix-popover-content-available-height,70dvh))] w-[min(520px,calc(100vw-24px))] overflow-y-auto overscroll-contain p-4">
-                            {kind === "image" ? <ImageSettingsPanel config={panelConfig} onConfigChange={update} theme={theme} showTitle={false} className="w-full space-y-4" />
+                            {kind === "image" ? <ImageSettingsPanel config={panelConfig} model={panelConfig[meta.modelKey]} onConfigChange={update} theme={theme} showTitle={false} className="w-full space-y-4" />
                                 : kind === "video" ? <VideoSettingsPanel config={panelConfig} onConfigChange={update} theme={theme} showTitle={false} className="w-full space-y-4" />
                                     : <AudioSettingsPanel config={panelConfig} onConfigChange={update} theme={theme} showTitle={false} className="w-full space-y-4" />}
                         </PopoverContent>

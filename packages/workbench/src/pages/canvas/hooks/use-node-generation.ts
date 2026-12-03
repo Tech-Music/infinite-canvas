@@ -671,6 +671,9 @@ export function useNodeGeneration(session: CanvasSession, { setDialogNodeId, cap
                           quality: savedImageMetadata.quality || effectiveConfig.quality,
                           size: savedImageMetadata.size || effectiveConfig.size,
                           background: savedImageMetadata.background ?? effectiveConfig.background,
+                          outputFormat: savedImageMetadata.outputFormat || "png",
+                          frameCount: String(savedImageMetadata.frameCount || effectiveConfig.frameCount || "9"),
+                          frameDurationMs: String(savedImageMetadata.frameDurationMs || effectiveConfig.frameDurationMs || "200"),
                           count: "1",
                       }
                     : { ...buildGenerationConfig(effectiveConfig, node, node.type === CanvasNodeType.Text ? "text" : node.type === CanvasNodeType.Video ? "video" : node.type === CanvasNodeType.Audio ? "audio" : "image"), count: "1" };
@@ -758,6 +761,8 @@ export function useNodeGeneration(session: CanvasSession, { setDialogNodeId, cap
                               size: generationConfig.size,
                               quality: generationConfig.quality,
                               ...(generationConfig.background ? { background: generationConfig.background } : {}),
+                              outputFormat: generationConfig.outputFormat === "gif" ? "gif" : "png",
+                              ...(generationConfig.outputFormat === "gif" ? { frameCount: Number(generationConfig.frameCount) || 9, frameDurationMs: Number(generationConfig.frameDurationMs) || 200 } : {}),
                               count: savedImageMetadata.count || 1,
                               references: savedImageMetadata.references,
                           }

@@ -11,7 +11,11 @@ export const openaiScripts: CallScript[] = [
         capability: "image",
         source: createCallScriptSource("image", String.raw`const { model, prompt, images, apiKey, options, utils } = params;
 // 图片生成与编辑；参考图存在时使用编辑请求。
-const { size, count } = options;
+const { size, count, outputFormat: requestedFormat, frameCount, frameDurationMs } = options;
+const gif = requestedFormat === "gif";
+if (gif && images.length) {
+    throw new Error("GIF 不支持参考图");
+}
 const quality = ["low", "medium", "high", "xhigh", "max"].includes(options.quality) ? options.quality : undefined;
 const background = options.background === "transparent" ? "transparent" : undefined;
 // 沿用此调用方式原有的尺寸约束，其他脚本自行决定支持的尺寸。
@@ -35,16 +39,20 @@ if (size) {
 const fields = {
     model,
     prompt,
-    n: count,
-    output_format: "png",
+    n: gif ? 1 : count,
+    output_format: gif ? "gif" : "png",
 };
+if (gif) {
+    fields.frame_count = Math.max(2, Math.min(16, Number(frameCount) || 9));
+    fields.frame_duration_ms = Math.max(20, Math.min(2000, Number(frameDurationMs) || 200));
+}
 if (size) {
     fields.size = size;
 }
 if (quality) {
     fields.quality = quality;
 }
-if (background) {
+if (background && !gif) {
     fields.background = background;
 }
 if (!model.includes("gpt-image")) {
@@ -80,7 +88,12 @@ if (data.error || (data.code !== undefined && data.code !== 0)) {
     const detail = typeof data.error === "string" ? data.error : data.error?.message || data.message;
     throw new Error(detail ? "image request failed: " + detail : "image request failed");
 }
-return data.data || data.images || data.results;`),
+return (data.data || data.images || data.results || []).map((item) => {
+    if (gif && item && typeof item === "object" && typeof item.b64_json === "string") {
+        return { dataUrl: "data:image/gif;base64," + item.b64_json };
+    }
+    return item;
+});`),
     },
     {
         id: "openai-text",

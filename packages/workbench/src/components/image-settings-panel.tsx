@@ -21,9 +21,12 @@ const DIMENSION_STEP = 16;
 export const imageAspectOptions = mediaRatioOptions.map((item) => ({ value: item.value, label: item.value === "auto" ? "自动" : item.value }));
 export const imageScaleOptions = mediaScaleOptions.map((value) => ({ value, label: value === "auto" ? "自动" : value }));
 
+type ImageConfigKey = "quality" | "size" | "count" | "background" | "outputFormat" | "frameCount" | "frameDurationMs";
+
 type ImageSettingsPanelProps = {
     config: AiConfig;
-    onConfigChange: (key: "quality" | "size" | "count" | "background", value: string) => void;
+    model?: string;
+    onConfigChange: (key: ImageConfigKey, value: string) => void;
     theme: CanvasTheme;
     showTitle?: boolean;
     className?: string;
@@ -31,12 +34,14 @@ type ImageSettingsPanelProps = {
     fixedRatio?: string;
 };
 
-export function ImageSettingsPanel({ config, onConfigChange, theme, showTitle = true, fixedRatio, className = "w-[320px] space-y-4 rounded-2xl px-1 py-0.5" }: ImageSettingsPanelProps) {
+export function ImageSettingsPanel({ config, model, onConfigChange, theme, showTitle = true, fixedRatio, className = "w-[320px] space-y-4 rounded-2xl px-1 py-0.5" }: ImageSettingsPanelProps) {
     const [snapDimensionToStep, setSnapDimensionToStep] = useState(true);
     const quality = config.quality || "auto";
     const count = Math.max(1, Math.floor(Math.abs(Number(config.count)) || 1));
     const activeSize = config.size || "auto";
     const transparentBackground = config.background === "transparent";
+    const gifAvailable = /gpt-image-2\.6/i.test(model ?? "");
+    const gif = gifAvailable && config.outputFormat === "gif";
     const selectedScale = inferMediaScale(activeSize);
     const selectedRatio = inferMediaRatio(activeSize);
     const dimensions = readMediaDimensions(activeSize, selectedScale, selectedRatio);
@@ -126,7 +131,7 @@ export function ImageSettingsPanel({ config, onConfigChange, theme, showTitle = 
                         ))}
                     </div>
                 </div>}
-            <div className="flex items-center gap-3">
+            {gif ? null : <div className="flex items-center gap-3">
                 <div className="shrink-0"><SettingTitle color={theme.node.muted}>透明背景</SettingTitle></div>
                 <span className="min-w-0 flex-1 text-xs @min-[22rem]:truncate" style={{ color: theme.node.muted, opacity: 0.75 }}>
                     开启后生成无背景的透明图像（仅部分模型可用）
@@ -134,8 +139,35 @@ export function ImageSettingsPanel({ config, onConfigChange, theme, showTitle = 
                 <span className="shrink-0" onMouseDown={(event) => event.stopPropagation()}>
                     <ParameterSwitch label="透明背景" checked={transparentBackground} onChange={(checked) => onConfigChange("background", checked ? "transparent" : "")} />
                 </span>
-            </div>
-            {fixedRatio ? null : <div className="space-y-2.5">
+            </div>}
+            {gifAvailable ? <div className="space-y-2.5">
+                    <div className="flex items-center gap-3">
+                        <div className="shrink-0"><SettingTitle color={theme.node.muted}>动图 GIF</SettingTitle></div>
+                        <span className="min-w-0 flex-1 text-xs" style={{ color: theme.node.muted, opacity: 0.75 }}>仅 GPT Image 2.6；单张输出，不支持参考图</span>
+                        <span className="shrink-0" onMouseDown={(event) => event.stopPropagation()}>
+                            <ParameterSwitch label="动图 GIF" checked={gif} onChange={(checked) => onConfigChange("outputFormat", checked ? "gif" : "png")} />
+                        </span>
+                    </div>
+                    {gif ? <div className="grid grid-cols-2 gap-2.5">
+                        <label className="grid gap-1.5 text-xs font-medium" style={{ color: theme.node.muted }}>
+                            <span>帧数（2–16）</span>
+                            <input type="number" min={2} max={16} step={1} value={config.frameCount || "9"} aria-label="GIF 帧数"
+                                className="h-9 min-w-0 rounded-xl px-3 text-sm outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                                style={{ background: theme.node.fill, color: theme.node.text }}
+                                onMouseDown={(event) => event.stopPropagation()}
+                                onChange={(event) => onConfigChange("frameCount", event.target.value)} />
+                        </label>
+                        <label className="grid gap-1.5 text-xs font-medium" style={{ color: theme.node.muted }}>
+                            <span>每帧时长 ms（20–2000）</span>
+                            <input type="number" min={20} max={2000} step={10} value={config.frameDurationMs || "200"} aria-label="GIF 每帧时长"
+                                className="h-9 min-w-0 rounded-xl px-3 text-sm outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                                style={{ background: theme.node.fill, color: theme.node.text }}
+                                onMouseDown={(event) => event.stopPropagation()}
+                                onChange={(event) => onConfigChange("frameDurationMs", event.target.value)} />
+                        </label>
+                    </div> : null}
+                </div> : null}
+            {fixedRatio || gif ? null : <div className="space-y-2.5">
                     <SettingTitle color={theme.node.muted}>生成张数</SettingTitle>
                     <div className="grid grid-cols-4 gap-2.5 @min-[22rem]:grid-cols-6">
                         {countList.map((item) => (

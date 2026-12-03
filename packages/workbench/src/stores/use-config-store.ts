@@ -45,6 +45,9 @@ export type AiConfig = {
     size: string;
     background: string;
     count: string;
+    outputFormat: string;
+    frameCount: string;
+    frameDurationMs: string;
     canvasImageCount: string;
     proxyEnabled: boolean;
     proxyUrl: string;
@@ -85,6 +88,9 @@ export const defaultConfig: AiConfig = {
     size: "1:1",
     background: "",
     count: "1",
+    outputFormat: "png",
+    frameCount: "9",
+    frameDurationMs: "200",
     canvasImageCount: "3",
     proxyEnabled: false,
     proxyUrl: DEFAULT_LOCAL_PROXY_URL,
