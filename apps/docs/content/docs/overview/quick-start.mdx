@@ -34,6 +34,8 @@ pnpm install --frozen-lockfile
 pnpm dev --open
 ```
 
+源码开发默认把数据保存在仓库根目录的 `data/`（没有时自动创建），可用 `--data-dir` 覆盖。
+
 ## 桌面版
 
 ```bash
@@ -46,8 +48,7 @@ pnpm build:desktop
 ## 纯 Web 版
 
 - 源码开发：`pnpm dev:web`，访问 `http://localhost:3000`。
-- Vercel：导入仓库即可，根目录 `vercel.json` 会构建 `apps/web/`。
-- [Docker 部署](/docs/overview/docker)、[Render 部署](/docs/overview/render)。
+- 构建静态产物：`pnpm build:web`，输出到 `apps/web/dist`。
 
 ## 首次使用建议
 
