@@ -89,6 +89,20 @@ export function createPoolService({ dataDirectory, port = DEFAULT_PORT }: { data
         logger.info("账号池代理已保存", { configured: Boolean(proxy.trim()) });
         return { proxy: proxy.trim() };
     };
+    const getProxy = async () => {
+        await ensureStarted();
+        const result = await call("/api/settings") as { config?: { proxy?: string } };
+        return { proxy: String(result.config?.proxy ?? "") };
+    };
+    /** 不启动后端，只读取已保存的代理；插件下载等本地服务可直接复用。 */
+    const readProxy = () => {
+        try {
+            const config = JSON.parse(readFileSync(path.join(manager.paths.source, "config.json"), "utf8")) as { proxy?: unknown };
+            return typeof config.proxy === "string" ? config.proxy : "";
+        } catch {
+            return "";
+        }
+    };
 
     const authenticate = async (accounts: AccountInput[], proxy = "") => {
         const spec = resolvePlatform(manager.os, manager.arch, manager.spec.libc || "gnu");
@@ -334,6 +348,8 @@ export function createPoolService({ dataDirectory, port = DEFAULT_PORT }: { data
         channel,
         models,
         setProxy,
+        getProxy,
+        readProxy,
         close: async () => { logger.info("账号池停止中"); await manager.stop().catch(() => undefined); },
     };
 }

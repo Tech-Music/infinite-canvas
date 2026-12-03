@@ -19,7 +19,7 @@ export function mountPool(app: Express, pool: PoolService) {
                 case "accounts": result = { items: await pool.accounts() }; break;
                 case "account-delete": result = await pool.deleteAccount(String(body.ref ?? "")); break;
                 case "account-refresh": result = await pool.refreshAccounts(body.ref ? String(body.ref) : undefined); break;
-                case "proxy": result = await pool.setProxy(String(body.proxy ?? "")); break;
+                case "proxy": result = typeof body.proxy === "string" ? await pool.setProxy(body.proxy) : await pool.getProxy(); break;
                 case "channel": result = await pool.channel(); break;
                 case "models": result = await pool.models(); break;
                 default: throw new Error("未知的号池操作。");

@@ -96,6 +96,14 @@ export function ConfigAccountPool() {
         }, 2500);
         return () => clearInterval(timer);
     }, [status?.phase]);
+    useEffect(() => {
+        if (status?.phase !== "ready") return;
+        let active = true;
+        void callPool({ action: "proxy" }).then((data) => {
+            if (active) setProxy(String((data as unknown as { proxy?: string }).proxy ?? ""));
+        }).catch(() => undefined);
+        return () => { active = false; };
+    }, [status?.phase]);
 
     const start = () => run("start", async () => {
         await callPool({ action: "start" });
