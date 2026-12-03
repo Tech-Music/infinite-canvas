@@ -5,6 +5,8 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import { nanoid } from "nanoid";
 import { toast } from "sonner";
 
+import { preferencesStateStorage } from "@workbench/services/storage/preferences-state";
+
 import { createSettingsWriter } from "@workbench/utils/settings-writer";
 import { channels } from "@workbench/services/channels/runtime";
 import { defaultCallScriptId } from "@workbench/lib/model-utils";
@@ -182,8 +184,9 @@ export const useConfigStore = create<ConfigStore>()(persist(
     }),
     {
         name: CONFIG_STORE_KEY,
-        storage: createJSONStorage(() => localStorage),
+        storage: createJSONStorage(() => preferencesStateStorage),
         version: 3,
+        skipHydration: true,
         partialize: (state) => ({ config: { ...state.config, channels: [], models: [], apiKey: "", baseUrl: "" } }),
         merge: (persisted, current) => ({ ...current, config: { ...defaultConfig, ...(persisted as Pick<ConfigStore, "config"> | undefined)?.config, channels: [], models: [] } }),
     },

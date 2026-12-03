@@ -1,0 +1,34 @@
+# DEVLOG
+
+按 `AI_RULES.md` 维护。每条记录写清：做了什么、为什么、怎么验证、遗留风险。优化前先读最近条目。
+
+## 2026-12-03 建立规则与基线
+
+- 建立 `AI_RULES.md`，固定搜索、技术文档、界面、日志、DEVLOG、代码审查的执行顺序。
+- 建立本日志；后续每个功能、Bug、优化和审查结论都追加在这里。
+- 当前基线：已完成赞助商渠道移除、首屏按路由懒加载、内置号池（DSH 后端/凭据库/邮箱+密码+2FA 认证进程）接入；号池数据位于 `data/account-pool`。
+- 已知风险：号池首次初始化依赖 GitHub/PyPI 网络；当前复用系统 Python 3.14，固定后端声明 3.13，需在真实账号上复核图片生成链路。
+- 本轮任务：确认图片来源与 data 存储边界、优化账号池 UI、补文件日志、ponytail 标准审查、推送 GitHub。
+
+## 2026-12-03 数据与日志
+
+- 生成图片确认：本地模式经 HTTP StorageAdapter 写入 `data/assets/images`（缩略图 `data/assets/previews`），账号池后端自己的图片在 `data/account-pool/source/data/images`；浏览器 localforage 只用于纯 Web。
+- 本地模式 `preferences` 从 IndexedDB 改为工作区 `preferences` 集合，画布视图、归档偏好等写入 `data/preferences`。
+- 模型/生成设置与提示词来源从 localStorage 改为 Zustand 异步 StateStorage，写入工作区 `preferences`；启动时在渲染前 rehydrate。提示词缓存也改走 `storage.preferences`。
+- 保留浏览器 localStorage 的仅主题、侧栏折叠、图片工具条可见性等设备级 UI 偏好。
+- 日志：`data/logs/canvas.log`，Winston File transport，`maxsize` 5MB、`maxFiles` 3、`tailable`；加入启动、就绪、停止、号池启动/导入/认证/代理/失败日志，日志文本与字段统一脱敏 Token、邮箱、密码。
+- 文档依据：mgc7 查了 Zustand 自定义异步 StateStorage、Winston File transport 轮转参数、shadcn Tabs/Card 组合。
+
+## 2026-12-03 账号池 UI
+
+- 方向：Operate 模式，不对称双栏（主操作 + 网络/安全侧栏），用分隔线和表格行组织信息，不用营销式三卡片或大标题。
+- 页面结构：状态条（阶段、运行环境、待授权/入池/额度）、导入区、待授权列表、已入池表格、代理与数据安全侧栏。
+- 交互：启动/刷新、导入并授权、仅暂存、全部授权、单个授权、刷新额度、删除确认、添加内置号池渠道、保存代理；补齐空状态、加载骨架和错误提示。
+- 使用 `styles.channels` 获取设置面板语义色，避免 `--channel-*` 未定义导致边框和状态色失效。
+- 自检修复：禁用主按钮在深色下文字不可见（补 `:disabled` 语义色）；390/768 下导入说明改为上下排列；补充 textarea/状态 aria；辅助文字从 tertiary 提升到 secondary 对比度；空状态图标改为用户组图标。
+- 数据迁移：把浏览器 IndexedDB 里旧的 7 个 `prompt-source:*` 缓存写入工作区 `data/preferences`，恢复首页素材；旧缓存保留未删。
+- 主题改为 `preferencesStateStorage` 持久化，并在启动时先 rehydrate；已验证浅色主题写入 data 后刷新仍生效。
+- 存储写入加同 key 串行队列，避免快速设置变更时后写先到；配置/提示词/主题持久化加 `skipHydration`，由启动流程统一水合。
+- Impeccable 检测器：`detect --json` 返回空数组；视觉检查覆盖 1440/1024/768/390、浅深主题。
+- ponytail 审查级别：标准（新功能 + 数据存储改动）。发现并修复：禁用主按钮文字不可见、辅助文字对比度不足、提示词缓存迁移缺失、异步持久化自动水合竞态、写入顺序竞态。
+

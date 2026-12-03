@@ -24,8 +24,13 @@ export async function startBrowser() {
     const { createBrowserModels } = await import("../services/api/models/browser");
     const { createBrowserChannels } = await import("../services/channels/browser");
     initializeChannels(createBrowserChannels());
-    const { loadChannelConfig } = await import("../stores/use-config-store");
+    const { loadChannelConfig, useConfigStore } = await import("../stores/use-config-store");
+    await useConfigStore.persist.rehydrate();
     await loadChannelConfig();
+    const { usePromptSourceStore } = await import("../stores/use-prompt-source-store");
+    await usePromptSourceStore.persist.rehydrate();
+    const { useThemeStore } = await import("../stores/use-theme-store");
+    await useThemeStore.persist.rehydrate();
     initializeModels(createBrowserModels());
     const { createBrowserPlugins } = await import("../services/plugins/browser");
     initializePlugins(createBrowserPlugins());

@@ -1,7 +1,7 @@
 import { create, type StateCreator } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import { StorageError } from "@infinite-canvas/shared/storage-data";
 
+import { preferencesStateStorage } from "@workbench/services/storage/preferences-state";
 import { DEFAULT_PROMPT_SOURCES, createPromptSource, type PromptSource } from "@workbench/services/api/prompt-source-presets";
 
 export type PromptSourceSchedule = {
@@ -30,19 +30,13 @@ type PromptSourceStore = {
 };
 
 type PromptSourceConfig = Pick<PromptSourceStore, "sources" | "schedule">;
-const preferences = createJSONStorage<PromptSourceConfig>(() => localStorage);
+const preferences = createJSONStorage<PromptSourceConfig>(() => preferencesStateStorage);
 
 const createPromptSourceState: StateCreator<PromptSourceStore, [], [["zustand/persist", PromptSourceConfig]]> = (publish, get, api) => {
     const save = (change: Partial<PromptSourceConfig>) => {
         const { sources, schedule } = get();
         const state = { sources: change.sources ?? sources, schedule: change.schedule ?? schedule };
-        try {
-            if (!preferences) throw new StorageError("STORAGE_UNAVAILABLE");
-            preferences.setItem(PROMPT_SOURCE_STORE_KEY, { state, version: 0 });
-        } catch (error) {
-            console.error("[settings] save prompt sources", error);
-            throw new StorageError("STORAGE_UNAVAILABLE");
-        }
+        void Promise.resolve(preferences.setItem(PROMPT_SOURCE_STORE_KEY, { state, version: 0 })).catch((error) => console.error("[settings] save prompt sources", error));
         publish(state);
     };
     return persist<PromptSourceStore, [], [], PromptSourceConfig>(
@@ -64,6 +58,7 @@ const createPromptSourceState: StateCreator<PromptSourceStore, [], [["zustand/pe
         {
             name: PROMPT_SOURCE_STORE_KEY,
             storage: preferences,
+            skipHydration: true,
             partialize: (state) => ({ sources: state.sources, schedule: state.schedule }),
             merge: (persisted, current) => {
                 const persistedState = (persisted || {}) as Partial<PromptSourceStore>;

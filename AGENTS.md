@@ -2,6 +2,31 @@
 
 本文档用于约束本项目中的 AI / 自动化开发行为。开发时优先遵循本文件，其次遵循用户当前消息。
 
+## 开发前必读
+
+- 每次任务开始先读根目录 `AI_RULES.md`，再读 `DEVLOG.md` 最近条目；这两个文件与本文件同时生效。
+- 任何涉及库、框架、API、SDK 语法或配置的改动，先用 `mgc7` 查现行文档；外部搜索先用 `mgs`，只有需要清洗长网页时才用 Firecrawl。
+- 界面改动按 `design-taste-frontend` 方向自检，完成后用 `impeccable` 审计；代码审查用 `ponytail` 并在 `DEVLOG.md` 记录审查级别。
+
+## 项目概览
+
+- 无限画布（infinite-canvas）是面向图片创作的网页/本地工作台，包含画布编排、AI 图片与视频生成、对话助手、提示词库和素材管理。项目处于开发阶段，不保证历史数据兼容，当前版本见根目录 `VERSION`。
+- 文档入口：`README.md`；给 AI 的文档索引 `apps/docs/index.md`；插件开发细则见 `apps/docs/content/docs/development/plugin-development.mdx`，本地开发与画布数据结构等说明在同目录。
+- 目录结构：
+  - `apps/web` 纯 Web 产品入口；`apps/cli` 本地 CLI 与服务；`apps/desktop` Electron 外壳；`apps/proxy` 部署代理；`apps/docs` Fumadocs 文档站。
+  - `packages/workbench` Web/CLI 共用业务界面；`packages/server` 本地服务；`packages/plugin-sdk` 插件 SDK 与宿主运行时；`packages/shared` 跨端纯数据契约；`packages/model-runtime` 模型调用与内置脚本。
+  - `plugins/` 工作台插件；`agent-plugins/` 面向 Codex、ZCode 等外部 Agent 的插件。
+
+## 常用命令
+
+- 仓库根目录统一用 pnpm，workspace 覆盖 `apps/*`、`packages/*`、`plugins/*`；首次先 `pnpm install`。
+- 开发：`pnpm dev:web`（Web，端口 3000）、`pnpm dev`（CLI 本地版）、`pnpm dev:docs`（文档站）、`pnpm dev:desktop`（桌面）。
+- 构建：`pnpm build:web`、`pnpm build:cli`、`pnpm build:desktop`；单个插件用 `pnpm --filter canvas-plugin-<名称> build`。
+- 测试：`pnpm test` 递归运行有 `test` 脚本的包；单包用 `pnpm --filter @infinite-canvas/workbench test`、`pnpm --filter @infinite-canvas/plugin-sdk test`、`pnpm --filter @infinite-canvas/server test` 或 `pnpm --filter canvas-plugin-<名称> test`（Node 原生测试运行器 + tsx）。
+- 类型检查：`pnpm --filter @infinite-canvas/web typecheck`、`pnpm --filter @infinite-canvas/plugin-sdk typecheck`、各插件 `typecheck`；文档站 `pnpm --filter docs types:check`。
+- ESLint：`pnpm lint:plugins` 检查插件源码，`pnpm lint:boundaries` 检查 shared 边界规则。
+- 按“基本原则”，默认不要主动执行构建或全量测试，除非任务需要或用户明确要求。
+
 ## 基本原则
 
 - 先读现有代码，再动手修改，优先沿用项目已有结构和写法。
@@ -30,7 +55,7 @@
 - 前端使用 Vite、React、React Router、TypeScript、Tailwind CSS 和 Zustand。
 - 工作台和插件共用 SDK 的 shadcn/ui 控件，按需从 `@infinite-canvas/plugin-sdk/ui/<组件名>` 导入。菜单、弹窗等需要直接组合底层交互时，沿用项目现有的 `radix-ui` 用法。
 - 图片、视频、音频和普通文本生成通过 ModelAdapter，渠道保存与模型列表通过 ChannelAdapter；两个启动入口分别注入浏览器或 HTTP 实现。共用脚本执行和内置调用脚本放在 `packages/model-runtime/`（内置调用脚本在 `packages/model-runtime/src/call-scripts/`），本地模型服务放在 `packages/server/src/models/`。业务存储统一通过 StorageAdapter，不在业务模块直接绑定 IndexedDB 或磁盘。
-- 渠道设置的新建渠道视图只按当前渠道是否已有模型判断：没有模型时始终展示赞助商卡片和拉取入口，修改渠道名称、服务地址、API Key 或列表格式都不能切换布局或隐藏赞助商；只有实际拉取或手动添加模型后才显示分组和模型列表。
+- 渠道设置新建渠道时直接创建默认 Key 分组并展示分组与模型管理，不提供赞助商预设；修改渠道名称、服务地址、API Key 或列表格式不切换布局。
 - 浏览器专用的本地代理设置只在纯 Web 展示；CLI/Desktop 自动使用自身服务，不读取该代理开关或要求另启代理。WebDAV、远程素材和资源下载通过 NetworkAdapter 选择请求路径，不能只隐藏入口却保留浏览器跨域请求；界面仅对确实不同的设置项按运行环境展示，不新增通用功能装配框架。
 - WebDAV 与对象存储配置通过 WorkspaceConfigAdapter 和独立 store 保存，纯 Web 使用 localforage，本地模式使用工作区私有配置；浏览器偏好不重复持久化这些字段。使用、导入和导出配置前等待保存回执，本地模型执行直接读取工作区配置。
 - 存储统计与内容浏览通过 StorageInspectionAdapter，页面使用业务分类，不绑定表名或磁盘路径；本地模式区分工作区文件大小与所在磁盘空间，私有配置只汇总占用，缺少图片预览时不自动读取原图。
@@ -112,7 +137,8 @@
 - 新增或调整超时、重试次数、大小限制、并发上限等会改变实际行为的边界值前，必须先向用户说明适用环节、默认值和失败后的处理方式，并取得确认；不要把经验值当成纯内部实现静默加入。
 - 纯 Web 模式的业务数据保存在浏览器，CLI server 模式保存在启动时选定的目录；模型渠道凭据分别由浏览器渠道 adapter 或本地私有配置保存。两种模式都不能误写成已支持云同步，断线不能静默切换存储。
 - 纯 Web 的模型密钥在浏览器，由浏览器直接请求模型服务；本地模式由服务保存模型密钥并执行请求，页面只读取模型密钥的配置状态。WebDAV 和对象存储凭据按运行模式保存，认证页面会在内存中读取使用，完整配置备份包含它们；普通画布导出、WebDAV 业务同步和插件包不包含配置凭据。
-- Docker 静态资源路径目前仍是待办项，文档中不要过度承诺生产部署已经完全验证。
+- 设置「账号池」只在本地模式展示，由画布托管 `data/account-pool` 下的 Python 号池后端与加密凭据；导入格式为 `邮箱----密码----2FA`，密码、2FA 和 Token 只留在本机且不返回浏览器。首次初始化会下载固定提交的后端源码、uv 和 Python 依赖，不要把该功能接到纯 Web 或静态部署。
+- 源码开发（`pnpm dev` / `pnpm dev:desktop`）默认把工作区数据保存在仓库根目录 `data/`，启动时自动创建，可用 `--data-dir` 覆盖；打包后的 CLI 与桌面版默认仍使用用户目录。
 - 内置聊天使用渠道文本模型和 AI SDK Agent Loop 执行网页画布工具；纯 Web 直连模型，本地模式通过服务传输模型请求，工具函数不发送给服务；外部 Agent 通过 MCP 复用同一套工具定义与操作逻辑，不启动或转发本地 Agent 会话，不保留旧 CLI 兼容层。外部连接统一放在顶部设置的「Agent配置」页，不另设连接弹窗。
 - 画布聊天记录按项目和会话通过 StorageAdapter 保存，Web 使用浏览器 localforage，本地模式使用工作区目录；工具调用固定绑定发起网页与项目，切换项目或手动停止时中断当前对话，不能改投其他画布。外部 MCP 断开不影响内置聊天。
 - 开发插件每次构建与重新加载都要使用最新构建产物，客户端代码、名称说明、介绍和图标同步更新，禁止混用新代码与旧文件。
