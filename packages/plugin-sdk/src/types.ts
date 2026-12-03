@@ -89,6 +89,7 @@ export type ModelGenerationInput = {
 export type GenerateImageInput = ModelGenerationInput & {
     count?: number; // 期望生成张数(宿主会按模型上限裁剪)
     size?: string; // 形如 "1024x1024" / "auto";缺省用宿主当前配置
+    outputFormat?: "png" | "gif"; // 缺省 png；gif 仅对支持的模型生效
 };
 
 export type GenerateImageResult = {

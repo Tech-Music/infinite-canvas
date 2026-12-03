@@ -54,7 +54,7 @@ export const workspaceModelMethods: ModelsCapability = {
     async generateImage(input, context) {
         const signal = input.signal ? AbortSignal.any([context.signal, input.signal]) : context.signal;
         signal.throwIfAborted();
-        const config = modelConfig("image", input.model, { count: String(input.count ?? 1), ...(input.size === undefined ? {} : { size: input.size }) });
+        const config = modelConfig("image", input.model, { count: String(input.count ?? 1), outputFormat: input.outputFormat ?? "png", ...(input.size === undefined ? {} : { size: input.size }) });
         const images = references(input.references ?? []);
         const items = images.length ? await requestEdit(config, input.prompt, images, { signal }) : await requestGeneration(config, input.prompt, { signal });
         const result = await Promise.all(items.map(async item => {

@@ -22,6 +22,9 @@ import { storage } from "@workbench/services/storage/runtime";
 import { useConfigStore } from "@workbench/stores/use-config-store";
 import { usePluginStore } from "@workbench/stores/use-plugin-store";
 import { usePluginViewScope } from "@workbench/hooks/use-plugin-view-scope";
+import { registerBuiltinPosewear } from "@workbench/components/posewear/register";
+
+registerBuiltinPosewear();
 
 const AgentPanel = lazy(() => import("@workbench/components/agent/agent-panel").then((module) => ({ default: module.AgentPanel })));
 const AppConfigModal = lazy(() => import("@workbench/components/layout/app-config-modal").then((module) => ({ default: module.AppConfigModal })));
