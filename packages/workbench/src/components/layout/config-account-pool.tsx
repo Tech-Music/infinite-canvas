@@ -5,6 +5,7 @@ import { LoaderCircle, Mail, Plus, RefreshCw, ShieldCheck, Trash2, TriangleAlert
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { workbenchMessageOptions } from "@workbench/components/ui/sonner";
+import { detectChannelModel } from "@workbench/lib/model-utils";
 import { createModelChannel, createModelGroup, updateChannels, useConfigStore } from "@workbench/stores/use-config-store";
 import { ChannelRemoveConfirmation } from "./channel-remove-confirmation";
 import styles from "./app-config-modal.module.css";
@@ -100,6 +101,31 @@ export function ConfigAccountPool() {
         await refreshStatus();
         toast.success("号池服务已启动", workbenchMessageOptions.success);
     });
+    const ensurePoolChannel = async (focus = false) => {
+        const data = await callPool({ action: "channel" }) as unknown as { name: string; baseUrl: string; apiKey: string };
+        const current = useConfigStore.getState().config.channels;
+        const existing = current.find((channel) => channel.baseUrl === data.baseUrl);
+        const base = existing ?? createModelChannel({ name: data.name, baseUrl: data.baseUrl, groups: [createModelGroup({ name: "默认账号", apiKey: data.apiKey })] });
+        let groups = base.groups.length ? base.groups : [createModelGroup({ name: "默认账号" })];
+        const needsKey = !groups[0].apiKey && !groups[0].hasApiKey;
+        if (needsKey) groups = groups.map((group, index) => index === 0 ? { ...group, apiKey: data.apiKey, hasApiKey: true } : group);
+        const hadModels = groups[0].models.length > 0;
+        let models: string[] = [];
+        try {
+            models = (await callPool({ action: "models" }) as unknown as { models: string[] }).models ?? [];
+        } catch { /* 没有可用账号时模型列表可能为空，稍后可手动拉取 */ }
+        if (models.length && !hadModels) groups = groups.map((group, index) => index === 0 ? { ...group, models: models.map(detectChannelModel) } : group);
+        const channel = { ...base, groups };
+        await updateChannels(existing ? current.map((item) => item.id === channel.id ? channel : item) : [...current, channel]);
+        if (focus) useConfigStore.setState({ configSelection: { tab: "builtin:channels", channelId: channel.id, groupId: channel.groups[0]?.id } });
+        if (!existing) toast.success("已自动连接内置号池渠道", workbenchMessageOptions.success);
+        else if (models.length && !hadModels) toast.success("内置号池渠道已补充模型", workbenchMessageOptions.success);
+        else toast.success("内置号池渠道已连接", workbenchMessageOptions.success);
+    };
+    const autoConnect = async () => {
+        try { await ensurePoolChannel(); }
+        catch { toast.warning("账号已入池，但内置号池渠道未能自动连接，可点「连接内置号池」重试。", workbenchMessageOptions.warning); }
+    };
     const importAccounts = (autoAuth: boolean) => run(autoAuth ? "import" : "stage", async () => {
         const data = await callPool({ action: "import", text, autoAuth, proxy });
         if (!autoAuth) {
@@ -119,6 +145,7 @@ export function ConfigAccountPool() {
         await refreshStatus();
         await refreshVault();
         await refreshAccounts();
+        if (succeeded) await autoConnect();
     });
     const authenticateAll = () => run("auth-all", async () => {
         const data = await callPool({ action: "authenticate", all: true, proxy });
@@ -126,12 +153,14 @@ export function ConfigAccountPool() {
         await refreshStatus();
         await refreshVault();
         await refreshAccounts();
+        if (Number(data.succeeded ?? 0) > 0) await autoConnect();
     });
     const authenticateOne = (id: string) => run(`auth-${id}`, async () => {
-        await callPool({ action: "authenticate", ids: [id], proxy });
+        const data = await callPool({ action: "authenticate", ids: [id], proxy });
         await refreshStatus();
         await refreshVault();
         await refreshAccounts();
+        if (Number(data.succeeded ?? 0) > 0) await autoConnect();
     });
     const removeVault = (id: string) => run(`vault-${id}`, async () => {
         await callPool({ action: "vault-delete", id });
@@ -148,16 +177,7 @@ export function ConfigAccountPool() {
         toast.success(data.progressId ? "已开始刷新账号额度" : `已刷新 ${String(data.refreshed ?? 0)} 个账号`, workbenchMessageOptions.success);
         await refreshAccounts();
     });
-    const addChannel = () => run("channel", async () => {
-        const data = await callPool({ action: "channel" }) as unknown as { name: string; baseUrl: string; apiKey: string };
-        const current = useConfigStore.getState().config.channels;
-        if (current.some((channel) => channel.baseUrl === data.baseUrl)) return void toast.info("内置号池渠道已存在", workbenchMessageOptions.info);
-        const group = createModelGroup({ name: "默认账号", apiKey: data.apiKey });
-        const channel = createModelChannel({ name: data.name, baseUrl: data.baseUrl, groups: [group] });
-        await updateChannels([...current, channel]);
-        useConfigStore.setState({ configSelection: { tab: "builtin:channels", channelId: channel.id, groupId: group.id } });
-        toast.success("已添加「内置号池」渠道，可在渠道页拉取模型", workbenchMessageOptions.success);
-    });
+    const connectPool = () => run("channel", async () => { await ensurePoolChannel(true); });
     const saveProxy = () => run("proxy", async () => {
         await callPool({ action: "proxy", proxy });
         toast.success(proxy.trim() ? "号池代理已保存" : "已清除号池代理", workbenchMessageOptions.success);
@@ -168,7 +188,7 @@ export function ConfigAccountPool() {
     const phaseLabel = status ? ({ ready: "运行中", idle: "未启动", downloading: "下载运行环境", installing: "安装依赖", starting: "启动中", restarting: "重启中", error: "启动失败", disabled: "已停用" }[status.phase] ?? status.phase) : "读取中";
     const totalQuota = accounts.reduce((sum, account) => sum + account.quota, 0);
 
-    return <div className={`${styles.channels} settings-network generation-workspace-controls flex flex-col gap-5 pb-2 pr-2 sm:pr-3`}>
+    return <div className={`${styles.channels} settings-network generation-workspace-controls mx-auto flex w-full max-w-[1080px] flex-col gap-6 px-4 py-4 sm:px-7 sm:py-6`}>
         <p className="m-0 max-w-[72ch] text-sm leading-[22px] text-(--channel-secondary)">把本机 ChatGPT 账号组织成号池，供画布渠道调用。密码和 2FA 只保存在本机，不会回显。</p>
 
         <section aria-label="号池状态" className="rounded-lg border border-(--channel-line)">
@@ -215,14 +235,16 @@ export function ConfigAccountPool() {
                         <Button type="button" size="sm" variant="outline" disabled={Boolean(busy)} onClick={authenticateAll}>{busy === "auth-all" ? <LoaderCircle aria-hidden className="size-3.5 animate-spin" /> : null}全部授权</Button>
                     </div>
                     <div className="divide-y divide-(--channel-line) rounded-lg border border-(--channel-line)">
+                        {vault.some((item) => item.state === "auth_failed") ? <p className="m-0 px-3 py-2 text-xs leading-5 text-(--channel-secondary)">授权失败多为密码 / 2FA 不正确，或账号需要邮箱验证；删除失败记录后核对账号再导入。</p> : null}
                         {vault.map((item) => <div key={item.id} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2.5">
                             <Mail aria-hidden className="size-3.5 shrink-0 text-(--channel-tertiary)" />
                             <span className="min-w-0 flex-1 truncate text-sm" title={item.email}>{item.email}</span>
-                            <span className={`text-xs ${item.state === "auth_failed" ? "text-(--workbench-message-error)" : "text-(--channel-secondary)"}`}>{item.state === "auth_failed" ? `授权失败${item.lastError ? ` · ${item.lastError}` : ""}` : "待授权"}</span>
+                            <span className={`shrink-0 text-xs ${item.state === "auth_failed" ? "text-(--workbench-message-error)" : "text-(--channel-secondary)"}`}>{item.state === "auth_failed" ? "授权失败" : "待授权"}</span>
                             <Button type="button" variant="ghost" size="xs" disabled={Boolean(busy)} onClick={() => authenticateOne(item.id)}>授权</Button>
                             <ChannelRemoveConfirmation question={`删除暂存账号「${item.email}」？`} action="移除" onConfirm={() => removeVault(item.id)}>
                                 <Button type="button" variant="ghost" size="xs" disabled={Boolean(busy)} aria-label={`删除 ${item.email}`}><Trash2 aria-hidden className="size-3.5" /></Button>
                             </ChannelRemoveConfirmation>
+                            {item.state === "auth_failed" && item.lastError ? <p className="m-0 w-full pl-6 text-xs leading-5 text-(--workbench-message-error)">{item.lastError}</p> : null}
                         </div>)}
                     </div>
                 </section> : null}
@@ -232,7 +254,7 @@ export function ConfigAccountPool() {
                         <h3 id="pool-accounts-title" className="m-0 text-sm font-semibold">已入池 <span className="ml-1 text-xs font-normal tabular-nums text-(--channel-secondary)">{accounts.length}</span></h3>
                         <div className="flex shrink-0 items-center gap-1">
                             <Button type="button" size="sm" variant="ghost" disabled={Boolean(busy) || !ready} onClick={() => refresh()}>{busy === "refresh-all" ? <LoaderCircle aria-hidden className="size-3.5 animate-spin" /> : <RefreshCw aria-hidden className="size-3.5" />}刷新额度</Button>
-                            <Button type="button" size="sm" disabled={Boolean(busy) || !ready} onClick={addChannel}>{busy === "channel" ? <LoaderCircle aria-hidden className="size-3.5 animate-spin" /> : <Plus aria-hidden className="size-3.5" />}添加到渠道</Button>
+                            <Button type="button" size="sm" disabled={Boolean(busy) || !ready} onClick={connectPool}>{busy === "channel" ? <LoaderCircle aria-hidden className="size-3.5 animate-spin" /> : <Plus aria-hidden className="size-3.5" />}连接内置号池</Button>
                         </div>
                     </div>
                     {accounts.length ? <div className="overflow-hidden rounded-lg border border-(--channel-line)">
@@ -262,13 +284,13 @@ export function ConfigAccountPool() {
             </div>
 
             <aside className="flex min-w-0 flex-col gap-5">
-                <section aria-labelledby="pool-proxy-title" className="rounded-lg border border-(--channel-line) p-3.5">
+                <section aria-labelledby="pool-proxy-title" className="rounded-lg border border-(--channel-line) p-4">
                     <h3 id="pool-proxy-title" className="m-0 text-sm font-semibold">网络代理</h3>
                     <p className="m-0 mt-1 text-xs leading-5 text-(--channel-secondary)">登录和图片请求共用；留空直连。修改后保存。</p>
                     <Input className="mt-2.5" value={proxy} onChange={(event) => setProxy(event.target.value)} placeholder="http://127.0.0.1:7890" aria-label="号池代理地址" />
                     <Button type="button" variant="outline" size="sm" className="mt-2 w-full" disabled={Boolean(busy)} onClick={saveProxy}>{busy === "proxy" ? <LoaderCircle aria-hidden className="size-3.5 animate-spin" /> : null}保存代理</Button>
                 </section>
-                <section aria-labelledby="pool-safety-title" className="rounded-lg border border-(--channel-line) p-3.5">
+                <section aria-labelledby="pool-safety-title" className="rounded-lg border border-(--channel-line) p-4">
                     <h3 id="pool-safety-title" className="m-0 text-sm font-semibold">数据与安全</h3>
                     <ul className="m-0 mt-2 flex list-none flex-col gap-2 p-0 text-xs leading-5 text-(--channel-secondary)">
                         <li>密码、2FA 和 Token 只保存在本机私有目录，不返回页面。</li>

@@ -18,6 +18,16 @@ function ref(token: string) {
     return createHash("sha256").update(token).digest("hex").slice(0, 24);
 }
 
+/** 把认证进程的错误码翻译成可执行的提示，原始码保留在末尾便于排查。 */
+function authErrorText(error?: string) {
+    const code = String(error ?? "").trim();
+    if (code.includes("password_verify_failed")) return "密码验证失败：邮箱或密码不正确，或账号需要邮箱验证；请核对后删除失败记录再导入。";
+    if (code.includes("mfa_verify_failed")) return "2FA 验证失败：请核对 2FA 密钥，确认设备时间准确后重试。";
+    if (code.includes("mfa_challenge_requires_totp_secret")) return "该账号需要 2FA，但导入时没有填写 2FA 密钥。";
+    if (code.includes("no_auth_code_obtained")) return "登录未返回授权码：可能需要邮箱验证或被上游风控拦截。";
+    return code || "认证失败";
+}
+
 function loadSecret(root: string) {
     mkdirSync(root, { recursive: true, mode: 0o700 });
     const file = path.join(root, "vault.key");
@@ -178,7 +188,7 @@ export function createPoolService({ dataDirectory, port = DEFAULT_PORT }: { data
             if (failLines) vault.importText(failLines);
             for (const failure of failures) {
                 const record = vault.getAll().find((item) => String(item.email).toLowerCase() === String(failure.email).toLowerCase());
-                if (record) vault.updateStatus(record.id, { state: "auth_failed", lastError: failure.error ?? "认证失败" });
+                if (record) vault.updateStatus(record.id, { state: "auth_failed", lastError: authErrorText(failure.error) });
             }
         }
         return {
@@ -190,7 +200,7 @@ export function createPoolService({ dataDirectory, port = DEFAULT_PORT }: { data
             invalid: parsed.errors.length,
             errors: parsed.errors.slice(0, 100),
             enrolled: { ...enrolled, skipped: enrolled.skipped + parsed.duplicates },
-            failures: failures.map((failure) => ({ email: failure.email ?? "", error: String(failure.error ?? "认证失败").slice(0, 100) })),
+            failures: failures.map((failure) => ({ email: failure.email ?? "", error: authErrorText(failure.error).slice(0, 140) })),
             vaultCount: vault.list().count,
         };
     };
@@ -222,7 +232,7 @@ export function createPoolService({ dataDirectory, port = DEFAULT_PORT }: { data
         }
         for (const failure of failures) {
             const record = targetRecord(failure, targets);
-            if (record) vault.updateStatus(record.id, { state: "auth_failed", lastError: failure.error ?? "认证失败" });
+            if (record) vault.updateStatus(record.id, { state: "auth_failed", lastError: authErrorText(failure.error) });
         }
         return {
             total: targets.length + duplicateCount,
@@ -230,7 +240,7 @@ export function createPoolService({ dataDirectory, port = DEFAULT_PORT }: { data
             failed: failures.length,
             duplicates: duplicateCount,
             enrolled,
-            failures: failures.map((failure) => ({ email: failure.email ?? "", error: String(failure.error ?? "认证失败").slice(0, 100) })),
+            failures: failures.map((failure) => ({ email: failure.email ?? "", error: authErrorText(failure.error).slice(0, 140) })),
             vaultCount: vault.list().count,
         };
     };
@@ -273,14 +283,14 @@ export function createPoolService({ dataDirectory, port = DEFAULT_PORT }: { data
         return { progressId: result.progress_id ?? "", refreshed: Number(result.refreshed) || 0 };
     };
 
-    const channel = async () => {
+    const channelKey = async () => {
         await ensureStarted();
         const file = path.join(dataDirectory, "channel-key.json");
         try {
             const saved = JSON.parse(readFileSync(file, "utf8")) as { key?: string };
             if (typeof saved.key === "string" && saved.key) {
                 logger.info("账号池渠道已准备", { baseUrl: `${manager.baseUrl}/v1` });
-                return { name: "内置号池", baseUrl: `${manager.baseUrl}/v1`, apiKey: saved.key };
+                return saved.key;
             }
         } catch { /* 首次创建 */ }
         let apiKey = manager.key as string;
@@ -290,7 +300,18 @@ export function createPoolService({ dataDirectory, port = DEFAULT_PORT }: { data
         } catch { /* 后端不支持用户 Key 时使用内部 Key */ }
         writeFileSync(file, JSON.stringify({ key: apiKey }), { mode: 0o600 });
         logger.info("账号池渠道已创建", { baseUrl: `${manager.baseUrl}/v1` });
-        return { name: "内置号池", baseUrl: `${manager.baseUrl}/v1`, apiKey };
+        return apiKey;
+    };
+    const channel = async () => ({ name: "内置号池", baseUrl: `${manager.baseUrl}/v1`, apiKey: await channelKey() });
+    const models = async () => {
+        const apiKey = await channelKey();
+        const response = await fetch(`${manager.baseUrl}/v1/models`, {
+            headers: { authorization: `Bearer ${apiKey}`, accept: "application/json" },
+            signal: AbortSignal.timeout(30_000),
+        });
+        const data = await response.json().catch(() => null) as { data?: { id?: string }[] } | null;
+        if (!response.ok) throw new Error(`读取号池模型失败（HTTP ${response.status}）`);
+        return { models: [...new Set((data?.data ?? []).map((item) => item?.id).filter((id): id is string => Boolean(id)))] };
     };
 
     return {
@@ -298,7 +319,10 @@ export function createPoolService({ dataDirectory, port = DEFAULT_PORT }: { data
         start: async () => { await ensureStarted(); logger.info("账号池服务已启动", { phase: manager.phase, runtime: status().runtime, vaultCount: vault.list().count }); return status(); },
         importText,
         authenticatePending,
-        vault: () => vault.list(),
+        vault: () => {
+            const result = vault.list();
+            return { ...result, items: result.items.map((item) => ({ ...item, lastError: item.lastError ? authErrorText(item.lastError).slice(0, 140) : item.lastError })) };
+        },
         deleteVault: (id: string) => {
             const result = vault.delete(id);
             logger.info("账号池暂存已删除", { removed: result.removed });
@@ -308,6 +332,7 @@ export function createPoolService({ dataDirectory, port = DEFAULT_PORT }: { data
         deleteAccount,
         refreshAccounts,
         channel,
+        models,
         setProxy,
         close: async () => { logger.info("账号池停止中"); await manager.stop().catch(() => undefined); },
     };
