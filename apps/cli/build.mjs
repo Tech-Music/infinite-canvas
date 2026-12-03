@@ -16,4 +16,6 @@ await build({
     external: Object.keys(dependencies),
 });
 await cp(new URL("../../packages/server/agent-instructions.md", root), new URL("agent-instructions.md", root));
+await mkdir(new URL("dist/pool/", root), { recursive: true });
+await cp(new URL("../../packages/server/src/pool/auth-worker.py", root), new URL("dist/pool/auth-worker.py", root));
 await cp(new URL("ui/dist/", root), new URL("dist/ui/", root), { recursive: true });

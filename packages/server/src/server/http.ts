@@ -11,6 +11,8 @@ import { mountModels } from "./models.js";
 import { requestSignal } from "./request-signal.js";
 import { mountNetwork } from "./network.js";
 import { mountWorkspaceConfig } from "./workspace-config.js";
+import { mountPool } from "./pool.js";
+import type { PoolService } from "../pool/service.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 
 import { AGENT_PROTOCOL_VERSION, CanvasSession } from "../canvas/session.js";
@@ -19,7 +21,7 @@ import { logger } from "../utils/logger.js";
 import { createCanvasMcpServer } from "./mcp.js";
 import { canvasToolError } from "@infinite-canvas/shared/canvas/tools/errors";
 
-export function createCanvasHttpApp(config: ServerConfig, session: CanvasSession, options?: { storage: FsStorage; tasks?: ModelTasks; web?: RequestHandler; plugins?: PluginManager }) {
+export function createCanvasHttpApp(config: ServerConfig, session: CanvasSession, options?: { storage: FsStorage; tasks?: ModelTasks; web?: RequestHandler; plugins?: PluginManager; pool?: PoolService }) {
     const app = express();
     app.disable("x-powered-by");
     app.use((req, res, next) => {
@@ -28,7 +30,7 @@ export function createCanvasHttpApp(config: ServerConfig, session: CanvasSession
         res.setHeader("X-Content-Type-Options", "nosniff");
         const origin = req.headers.origin;
         const sameOrigin = !origin || origin === `http://${req.headers.host}`;
-        const storageRequest = /^\/api\/(?:archive|storage|storage-inspection|assets|models|channels|network|workspace-config|plugins)(?:\/|$)/i.test(req.path);
+        const storageRequest = /^\/api\/(?:archive|storage|storage-inspection|assets|models|channels|network|workspace-config|plugins|pool)(?:\/|$)/i.test(req.path);
         if (storageRequest && !sameOrigin) return void res.sendStatus(403);
         res.setHeader("Vary", "Origin");
         res.setHeader("Access-Control-Allow-Headers", "content-type,x-canvas-client-id,x-canvas-project-id,mcp-protocol-version,mcp-session-id");
@@ -47,6 +49,7 @@ export function createCanvasHttpApp(config: ServerConfig, session: CanvasSession
     if (options?.plugins) mountPlugins(app, options.plugins);
     if (options) mountModels(app, options.storage, options.tasks ?? new ModelTasks(options.storage));
     if (options) mountWorkspaceConfig(app, options.storage);
+    if (options?.pool) mountPool(app, options.pool);
     app.get("/health", (_req, res) => res.json(session.health()));
     app.get("/config", (_req, res) => res.json({ ok: true, protocolVersion: AGENT_PROTOCOL_VERSION, url: config.url, mcp: config.mcp }));
     app.post("/canvas/state", (req, res) => {
