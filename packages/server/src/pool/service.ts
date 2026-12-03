@@ -150,7 +150,11 @@ export function createPoolService({ dataDirectory, port = DEFAULT_PORT }: { data
             const first = parsed.errors[0];
             throw new Error(`没有识别到有效账号${first ? `（第 ${first.line} 行：${first.reason}）` : ""}。`);
         }
-        if (!autoAuth) return { mode: "vault", ...vault.importText(text) };
+        if (!autoAuth) {
+            const result = vault.importText(text);
+            logger.info("账号池账号已加密暂存", { added: result.added, skipped: result.skipped, invalid: result.invalid });
+            return { mode: "vault", ...result };
+        }
         if (parsed.accounts.length > MAX_AUTH_ACCOUNTS) throw new Error(`单次最多认证 ${MAX_AUTH_ACCOUNTS} 个账号。`);
         await ensureStarted();
         await saveProxy(proxy);
@@ -259,11 +263,13 @@ export function createPoolService({ dataDirectory, port = DEFAULT_PORT }: { data
     const deleteAccount = async (reference: string) => {
         const token = await resolveToken(reference);
         await call("/api/accounts", { method: "DELETE", body: { tokens: [token] } });
+        logger.info("账号池账号已删除");
         return { ok: true };
     };
     const refreshAccounts = async (reference?: string) => {
         const access_tokens = reference ? [await resolveToken(reference)] : [];
         const result = await call("/api/accounts/refresh", { method: "POST", body: { access_tokens } }) as { progress_id?: string; refreshed?: number };
+        logger.info("账号池额度刷新已发起", { scope: reference ? "one" : "all", refreshed: Number(result.refreshed) || 0 });
         return { progressId: result.progress_id ?? "", refreshed: Number(result.refreshed) || 0 };
     };
 
@@ -272,7 +278,10 @@ export function createPoolService({ dataDirectory, port = DEFAULT_PORT }: { data
         const file = path.join(dataDirectory, "channel-key.json");
         try {
             const saved = JSON.parse(readFileSync(file, "utf8")) as { key?: string };
-            if (typeof saved.key === "string" && saved.key) return { name: "内置号池", baseUrl: `${manager.baseUrl}/v1`, apiKey: saved.key };
+            if (typeof saved.key === "string" && saved.key) {
+                logger.info("账号池渠道已准备", { baseUrl: `${manager.baseUrl}/v1` });
+                return { name: "内置号池", baseUrl: `${manager.baseUrl}/v1`, apiKey: saved.key };
+            }
         } catch { /* 首次创建 */ }
         let apiKey = manager.key as string;
         try {
@@ -280,6 +289,7 @@ export function createPoolService({ dataDirectory, port = DEFAULT_PORT }: { data
             if (typeof result.key === "string" && result.key) apiKey = result.key;
         } catch { /* 后端不支持用户 Key 时使用内部 Key */ }
         writeFileSync(file, JSON.stringify({ key: apiKey }), { mode: 0o600 });
+        logger.info("账号池渠道已创建", { baseUrl: `${manager.baseUrl}/v1` });
         return { name: "内置号池", baseUrl: `${manager.baseUrl}/v1`, apiKey };
     };
 
@@ -289,7 +299,11 @@ export function createPoolService({ dataDirectory, port = DEFAULT_PORT }: { data
         importText,
         authenticatePending,
         vault: () => vault.list(),
-        deleteVault: (id: string) => vault.delete(id),
+        deleteVault: (id: string) => {
+            const result = vault.delete(id);
+            logger.info("账号池暂存已删除", { removed: result.removed });
+            return result;
+        },
         accounts,
         deleteAccount,
         refreshAccounts,

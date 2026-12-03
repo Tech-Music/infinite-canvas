@@ -32,3 +32,13 @@
 - Impeccable 检测器：`detect --json` 返回空数组；视觉检查覆盖 1440/1024/768/390、浅深主题。
 - ponytail 审查级别：标准（新功能 + 数据存储改动）。发现并修复：禁用主按钮文字不可见、辅助文字对比度不足、提示词缓存迁移缺失、异步持久化自动水合竞态、写入顺序竞态。
 
+## 2026-12-03 审查、日志补充与推送
+
+- Impeccable 检测器复跑返回空数组；人工审计按 Operate 模式检查 1440/1024/768/390、浅深主题、禁用/空/待授权状态。评分约 19/20；剩余 P3：账号列表用 div 网格而不是语义 table，设置面板内可接受。
+- 日志补充：账号池暂存、删除暂存、删除账号、刷新额度、渠道准备均写 `data/logs/canvas.log`；号池后端日志按 5MB 轮转一份 `.1`，并脱敏邮箱、JWT、`sk-` 和 Bearer。
+- 数据位置结论：CLI 本地模式生成图片写入 `data/assets/images`，缩略图 `data/assets/previews`；账号池后端自己的图片在 `data/account-pool/source/data/images`；设置/主题/提示词缓存在 `data/preferences`。纯 Web 才使用浏览器存储；侧栏折叠、图片工具条可见性等设备级 UI 偏好仍在 localStorage。
+- 旧提示词缓存已从浏览器 IndexedDB 迁入 `data/preferences`，首页素材恢复；旧浏览器缓存保留未删。
+- Git：在 fork 现有历史上按四阶段提交（部署清理、赞助商/懒加载、号池/日志、data 持久化/文档），推送到 `Tech-Music/infinite-canvas` main，远端最新 `3325602`。
+- 遗留风险：账号池需真实账号验证登录、额度刷新和图片生成；当前系统 Python 3.14 与固定后端 3.13 的兼容性需复核；首次初始化依赖 GitHub/PyPI 网络。
+
+

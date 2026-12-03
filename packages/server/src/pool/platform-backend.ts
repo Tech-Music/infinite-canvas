@@ -482,7 +482,21 @@ export class PlatformBackend{
     const args=['run','--no-sync','uvicorn','main:app','--host','127.0.0.1','--port',String(this.port),'--no-access-log'];
     const child=this.spawner(this.paths.uv,args,{cwd:this.paths.source,env,windowsHide:true,shell:false,detached:this.os!=='win32',stdio:['ignore','pipe','pipe']});
     this.child=child;
-    const receive=b=>{const txt=String(b).replaceAll(this.key,'[REDACTED]');try{fs.appendFileSync(this.paths.logs,txt,{mode:0o600})}catch{}};
+    const receive=b=>{
+      const txt=String(b)
+        .replaceAll(this.key,'[REDACTED]')
+        .replace(/\beyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}(?:\.[A-Za-z0-9_-]*)?/g,'[REDACTED-JWT]')
+        .replace(/\bsk-[A-Za-z0-9_-]{6,}/g,'sk-[REDACTED]')
+        .replace(/\b(Bearer\s+)[^\s"'<>]+/gi,'$1[REDACTED]')
+        .replace(/([A-Za-z0-9._%+-])[A-Za-z0-9._%+-]*@([A-Za-z0-9.-]+\.[A-Za-z]{2,})/g,'$1***@$2');
+      try{
+        if(fs.statSync(this.paths.logs).size>5*1024*1024){
+          fs.rmSync(this.paths.logs+'.1',{force:true});
+          fs.renameSync(this.paths.logs,this.paths.logs+'.1');
+        }
+      }catch{}
+      try{fs.appendFileSync(this.paths.logs,txt,{mode:0o600})}catch{}
+    };
     child.stdout?.on('data',receive);child.stderr?.on('data',receive);
     child.on('error',e=>{if(!this.stopping){this.phase='error';this.error='服务启动失败：'+e.message}});
     child.on('close',code=>{
