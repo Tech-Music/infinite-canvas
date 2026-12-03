@@ -1,6 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, readdir, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
+import http from "node:http";
+import https from "node:https";
 import path from "node:path";
+import tls from "node:tls";
 import { gunzipSync } from "node:zlib";
 import { unpackTar } from "modern-tar";
 import npa from "npm-package-arg";
@@ -17,10 +20,100 @@ function isPluginFolder(name: string) {
     catch { return false; }
 }
 
-async function fetchResource(url: string, signal?: AbortSignal) {
-    const response = await fetch(url, { signal });
-    if (!response.ok) throw new PluginError("PLUGIN_DOWNLOAD_FAILED");
-    return response;
+/** 通过 HTTP CONNECT 代理拉取 HTTPS 资源；插件下载源在部分网络下只能经代理访问。 */
+function proxyFetch(url: string, proxy: string, signal?: AbortSignal, redirects = 0): Promise<Response> {
+    if (signal?.aborted) return Promise.reject(signal.reason ?? new Error("已取消"));
+    const target = new URL(url);
+    if (target.protocol !== "https:") return Promise.reject(new Error("代理仅支持 HTTPS 地址"));
+    const proxyUrl = new URL(proxy);
+    if (proxyUrl.protocol !== "http:" && proxyUrl.protocol !== "https:") return Promise.reject(new Error("代理地址必须使用 http 或 https"));
+    const authority = `${target.hostname}:${target.port || 443}`;
+    return new Promise((resolve, reject) => {
+        const transport = proxyUrl.protocol === "https:" ? https : http;
+        const connect = transport.request({
+            host: proxyUrl.hostname,
+            port: proxyUrl.port || (proxyUrl.protocol === "https:" ? 443 : 80),
+            method: "CONNECT",
+            path: authority,
+            headers: { host: authority },
+        });
+        let settled = false;
+        const fail = (error: unknown) => {
+            if (settled) return;
+            settled = true;
+            connect.destroy();
+            reject(error);
+        };
+        connect.setTimeout(20_000, () => fail(new Error("代理连接超时")));
+        connect.once("connect", (response, socket) => {
+            if (settled) return;
+            if (response.statusCode !== 200) {
+                socket.destroy();
+                fail(new Error(`代理连接失败（HTTP ${response.statusCode}）`));
+                return;
+            }
+            socket.setTimeout(0);
+            const request = https.request({
+                host: target.hostname,
+                port: target.port || 443,
+                path: `${target.pathname}${target.search}`,
+                method: "GET",
+                headers: { host: target.host, accept: "*/*", "user-agent": "infinite-canvas", connection: "close" },
+                createConnection: () => tls.connect({ socket, servername: target.hostname }),
+            }, (result) => {
+                if (redirects < 3 && result.statusCode && [301, 302, 303, 307, 308].includes(result.statusCode) && result.headers.location) {
+                    result.resume();
+                    settled = true;
+                    proxyFetch(new URL(result.headers.location, url).href, proxy, signal, redirects + 1).then(resolve, reject);
+                    return;
+                }
+                const chunks: Buffer[] = [];
+                result.on("data", (chunk) => chunks.push(Buffer.from(chunk)));
+                result.on("end", () => {
+                    if (settled) return;
+                    settled = true;
+                    const headers = new Headers();
+                    for (const [key, value] of Object.entries(result.headers)) {
+                        if (typeof value === "string") headers.set(key, value);
+                        else if (Array.isArray(value)) headers.set(key, value.join(", "));
+                    }
+                    resolve(new Response(Buffer.concat(chunks), { status: result.statusCode ?? 502, headers }));
+                });
+            });
+            request.once("error", fail);
+            signal?.addEventListener("abort", () => request.destroy(signal.reason ?? new Error("已取消")), { once: true });
+            request.end();
+        });
+        connect.once("error", fail);
+        signal?.addEventListener("abort", () => fail(signal.reason ?? new Error("已取消")), { once: true });
+        connect.end();
+    });
+}
+
+async function fetchResource(url: string, signal?: AbortSignal, proxy = "") {
+    const direct = async () => {
+        try {
+            const response = await fetch(url, { signal });
+            if (!response.ok) throw new PluginError("PLUGIN_DOWNLOAD_FAILED");
+            return response;
+        } catch (error) {
+            if (error instanceof PluginError) throw error;
+            if (signal?.aborted) throw signal.reason ?? error;
+            logger.error("插件下载源连接失败", { host: new URL(url).host, error });
+            throw new PluginError("PLUGIN_DOWNLOAD_FAILED", { cause: error });
+        }
+    };
+    if (!proxy || !url.startsWith("https://")) return direct();
+    try {
+        const response = await proxyFetch(url, proxy, signal);
+        if (!response.ok) throw new PluginError("PLUGIN_DOWNLOAD_FAILED");
+        return response;
+    } catch (error) {
+        if (error instanceof PluginError) throw error;
+        if (signal?.aborted) throw signal.reason ?? error;
+        logger.error("插件经代理下载失败，尝试直连", { host: new URL(url).host, error });
+        return direct();
+    }
 }
 
 function unpackFiles(bytes: Uint8Array) {
@@ -37,7 +130,7 @@ export class PluginManager implements PluginAdapter {
     private recoveryAllowed = new Set<string>();
     private controller = new AbortController();
     private recovered?: Promise<void>;
-    constructor(private storage: FsStorage, private skipThirdPartyPlugins = false) {}
+    constructor(private storage: FsStorage, private skipThirdPartyPlugins = false, private proxy: () => string = () => "") {}
 
     private get root() { return path.join(this.storage.directory, "plugins"); }
 
@@ -103,7 +196,7 @@ export class PluginManager implements PluginAdapter {
         return records.filter((record) => record !== null).map((record) => this.skipThirdPartyPlugins && !this.recoveryAllowed.has(record.package.infiniteCanvas.id) ? { ...record, startupSkipped: true } : record);
     }
 
-    async index() { return fetchPluginIndex(fetchResource, (await this.state()).config.registry, this.controller.signal); }
+    async index() { return fetchPluginIndex((url, signal) => fetchResource(url, signal, this.proxy()), (await this.state()).config.registry, this.controller.signal); }
 
     async config() { return { ...(await this.state()).config, skipThirdPartyPlugins: this.skipThirdPartyPlugins }; }
 
@@ -156,7 +249,7 @@ export class PluginManager implements PluginAdapter {
         const state = await this.state();
         const registry = state.installs[pluginIdFromName(request.name)]?.registry || state.config.registry;
         try {
-            const { bytes } = await fetchPluginTarball(fetchResource, registry, request, cancellation);
+            const { bytes } = await fetchPluginTarball((url, signal) => fetchResource(url, signal, this.proxy()), registry, request, cancellation);
             const files = await unpackFiles(bytes);
             if (readPluginArchive(files).name !== request.name) throw new PluginError("PLUGIN_INVALID");
             return await this.installFiles(files, registry, false, cancellation);

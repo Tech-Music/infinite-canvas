@@ -21,7 +21,7 @@ export async function startLocalServer(options: { dataDirectory: string; web: Lo
     logger.useDataDirectory(options.dataDirectory);
     logger.info("本地服务启动中", { dataDirectory: options.dataDirectory, port: options.port });
     const pool = createPoolService({ dataDirectory: path.join(options.dataDirectory, "account-pool") });
-    const plugins = new PluginManager(storage, options.skipThirdPartyPlugins);
+    const plugins = new PluginManager(storage, options.skipThirdPartyPlugins, () => pool.readProxy());
     let tasks: ModelTasks | undefined;
     const config: ServerConfig = { url: `http://127.0.0.1:${options.port}`, mcp: options.mcp };
     const http = createServer();
