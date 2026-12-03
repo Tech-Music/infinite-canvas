@@ -131,7 +131,7 @@
 ## 上游项目与集成
 
 - 衣姿 PoseWear：`https://github.com/atuizz/posewear`（MIT）。造型台参考其人物、服装、姿势、发型、场景素材分类和组合生成流程；素材目录在运行时读取 `https://posewear.pages.dev/`，图片仍从上游素材域加载，不复制进本仓库。上游改版后检查 `packages/workbench/src/components/posewear/catalog.ts` 的目录解析和页面功能；保留页面来源链接与素材版权说明，不把 PoseWear 当作本产品名称或冒充官方。
-- ChatGPT2API：`https://github.com/basketikun/chatgpt2api`；DSH 号池插件：`https://github.com/yang0/chatgpt2api-dsh`。内置号池的固定源码提交、运行时和 `pool-gif-v3` 补丁升级时，先核对上游接口、模型目录和许可。
+- ChatGPT2API / DSH：内置号池的运行代码来自 DSH 对 `https://github.com/basketikun/chatgpt2api` 的本地适配（`https://github.com/yang0/chatgpt2api-dsh`），运行时代码仍保留固定源码提交地址，首次初始化需要联网；开发任务不要额外下载或引入这两个仓库，已有 `data/account-pool` 可直接使用。升级固定源码、运行时或 `pool-gif-v3` 补丁前，再核对上游接口、模型目录和许可。
 
 ## 项目注意事项
 
