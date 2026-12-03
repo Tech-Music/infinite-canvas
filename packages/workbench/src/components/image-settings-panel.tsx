@@ -143,7 +143,7 @@ export function ImageSettingsPanel({ config, model, onConfigChange, theme, showT
             {gifAvailable ? <div className="space-y-2.5">
                     <div className="flex items-center gap-3">
                         <div className="shrink-0"><SettingTitle color={theme.node.muted}>动图 GIF</SettingTitle></div>
-                        <span className="min-w-0 flex-1 text-xs" style={{ color: theme.node.muted, opacity: 0.75 }}>仅 GPT Image 2.6；单张输出，不支持参考图</span>
+                        <span className="min-w-0 flex-1 text-xs" style={{ color: theme.node.muted, opacity: 0.75 }}>仅 GPT Image 2.6；单张输出，不支持参考图和透明背景</span>
                         <span className="shrink-0" onMouseDown={(event) => event.stopPropagation()}>
                             <ParameterSwitch label="动图 GIF" checked={gif} onChange={(checked) => onConfigChange("outputFormat", checked ? "gif" : "png")} />
                         </span>
