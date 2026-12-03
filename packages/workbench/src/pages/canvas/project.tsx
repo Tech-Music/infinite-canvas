@@ -28,6 +28,7 @@ import { AssetPickerModal } from "@workbench/components/canvas/asset-picker-moda
 import { CanvasSidePanel } from "@workbench/components/canvas/canvas-side-panel";
 import { CanvasHoverPreview } from "@workbench/components/canvas/canvas-hover-preview";
 import { CanvasChrome } from "@workbench/components/canvas/canvas-chrome";
+import { CanvasDeleteProjectsDialog } from "@workbench/components/canvas/canvas-delete-projects-dialog";
 import { useCanvasStore, type CanvasProject } from "@workbench/stores/canvas/use-canvas-store";
 import { useCanvasProjectActions } from "@workbench/hooks/use-canvas-project-actions";
 import { CanvasSession } from "@workbench/lib/canvas/canvas-session";
@@ -1060,11 +1061,15 @@ function InfiniteCanvasPage({ project, session }: { project: CanvasProject; sess
         [commandOptions, screenToCanvas],
     );
 
-    const preventCanvasContextMenu = useCallback((event: ReactMouseEvent) => {
+    const handleCanvasContextMenu = useCallback((event: ReactMouseEvent) => {
         if ((event.target as HTMLElement).closest("[data-node-id]")) return;
         event.preventDefault();
-        setContextMenu(null);
-    }, []);
+        if (referencePickerNodeId) return;
+        setSelectedNodeIds(new Set());
+        setSelectedConnectionId(null);
+        setNodeCreatePosition(null);
+        setContextMenu({ type: "canvas", x: event.clientX, y: event.clientY, position: screenToCanvas(event.clientX, event.clientY) });
+    }, [referencePickerNodeId, screenToCanvas]);
 
     const handleAssetInsert = useCallback(async (asset: CanvasAssetInput, signal: AbortSignal) => {
         await executeCommand(canvasInsertAsset, { asset, position: getCanvasCenter!() }, { ...commandOptions, signal });
@@ -1113,7 +1118,7 @@ function InfiniteCanvasPage({ project, session }: { project: CanvasProject; sess
                         setContextMenu(null);
                         setNodeCreatePosition(screenToCanvas(event.clientX, event.clientY));
                     }}
-                    onContextMenu={preventCanvasContextMenu}
+                    onContextMenu={handleCanvasContextMenu}
                     onDrop={handleDrop}
                 >
                     <svg className="absolute left-0 top-0 h-[10000px] w-[10000px] overflow-visible" style={{ pointerEvents: "none", transform: "translateZ(0)", zIndex: 0 }}>
@@ -1257,6 +1262,7 @@ function InfiniteCanvasPage({ project, session }: { project: CanvasProject; sess
                 </CanvasDialog>
 
                 <AssetPickerModal parentSignal={commandOptions.scope.signal} open={assetPickerOpen} onInsert={handleAssetInsert} onClose={() => setAssetPickerOpen(false)} />
+                <CanvasDeleteProjectsDialog onDeleted={(deleted) => { if (deleted.includes(projectId)) navigate("/canvas", { replace: true }); }} />
             </section>
         </main>
     );

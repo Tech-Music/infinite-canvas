@@ -18,6 +18,7 @@ import { getPluginContributions } from "@workbench/lib/plugins/runtime";
 import { createLayoutViewScope, getSelectedLayout } from "@workbench/lib/plugins/layout";
 import { resolveNavigation } from "@workbench/lib/plugins/navigation";
 import { workspaceBinding } from "@workbench/lib/plugins/registry";
+import { storage } from "@workbench/services/storage/runtime";
 import { useConfigStore } from "@workbench/stores/use-config-store";
 import { usePluginStore } from "@workbench/stores/use-plugin-store";
 import { usePluginViewScope } from "@workbench/hooks/use-plugin-view-scope";
@@ -88,10 +89,23 @@ export default function UserLayout({ children }: { children: ReactNode }) {
     const navigation = <AppTopNav items={items} brand={brand} actions={actions} />;
     const sidebar = !canvas;
     const [isDesktop, setIsDesktop] = useState(() => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(min-width: 64rem)").matches);
-    const [sidebarCollapsed, setSidebarCollapsed] = useState(() => typeof window !== "undefined" && localStorage.getItem("workbench-sidebar-collapsed") === "1");
+    const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+    useEffect(() => {
+        let active = true;
+        void storage.preferences.getItem<boolean>("workbench-sidebar-collapsed").then((saved) => {
+            if (!active) return;
+            if (typeof saved === "boolean") return void setSidebarCollapsed(saved);
+            const legacy = localStorage.getItem("workbench-sidebar-collapsed");
+            if (legacy === null) return;
+            setSidebarCollapsed(legacy === "1");
+            void storage.preferences.setItem("workbench-sidebar-collapsed", legacy === "1");
+            localStorage.removeItem("workbench-sidebar-collapsed");
+        }).catch(() => undefined);
+        return () => { active = false; };
+    }, []);
     const toggleSidebar = () => setSidebarCollapsed((value) => {
         const next = !value;
-        try { localStorage.setItem("workbench-sidebar-collapsed", next ? "1" : "0"); } catch { /* 本地偏好不可写时只影响下次打开 */ }
+        void storage.preferences.setItem("workbench-sidebar-collapsed", next).catch(() => undefined);
         return next;
     });
     useEffect(() => {

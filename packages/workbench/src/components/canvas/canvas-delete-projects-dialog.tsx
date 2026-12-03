@@ -7,7 +7,7 @@ import { useCanvasStore } from "@workbench/stores/canvas/use-canvas-store";
 import { useCanvasUiStore } from "@workbench/stores/canvas/use-canvas-ui-store";
 import { useCanvasProjectActions } from "@workbench/hooks/use-canvas-project-actions";
 
-export function CanvasDeleteProjectsDialog() {
+export function CanvasDeleteProjectsDialog({ onDeleted }: { onDeleted?: (ids: string[]) => void } = {}) {
     const ids = useCanvasUiStore((state) => state.deleteProjectIds);
     const setDeleteIds = useCanvasUiStore((state) => state.setDeleteProjectIds);
     const removeSelectedIds = useCanvasUiStore((state) => state.removeSelectedProjectIds);
@@ -17,9 +17,11 @@ export function CanvasDeleteProjectsDialog() {
     const failed = ids.some((id) => deletions[id] === "error");
     const opener = useRef<HTMLElement | null>(null);
     const confirm = async () => {
-        if (!await deleteProjects(ids) || useCanvasUiStore.getState().deleteProjectIds !== ids) return;
-        removeSelectedIds(ids);
+        const targetIds = ids;
+        if (!targetIds.length || !await deleteProjects(targetIds)) return;
+        removeSelectedIds(targetIds);
         setDeleteIds([]);
+        onDeleted?.(targetIds);
     };
 
     return (

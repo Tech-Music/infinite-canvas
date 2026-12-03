@@ -22,7 +22,8 @@ export function CanvasNodeContextMenu({ menu, onClose }: { menu: ContextMenuStat
             onPointerDown={(event) => event.stopPropagation()}
         >
             <CanvasMenuContent
-                target={menu.type === "node" ? { location: "canvas.nodeContext", position: { x: menu.x, y: menu.y }, nodeId: menu.nodeId } : { location: "canvas.connectionContext", position: { x: menu.x, y: menu.y }, connectionId: menu.connectionId }}
+                title={menu.type === "canvas" ? "新建节点" : undefined}
+                target={menu.type === "canvas" ? { location: "canvas.create", position: menu.position, extensions: false } : menu.type === "node" ? { location: "canvas.nodeContext", position: { x: menu.x, y: menu.y }, nodeId: menu.nodeId } : { location: "canvas.connectionContext", position: { x: menu.x, y: menu.y }, connectionId: menu.connectionId }}
                 items={[]}
                 onClose={onClose}
             />

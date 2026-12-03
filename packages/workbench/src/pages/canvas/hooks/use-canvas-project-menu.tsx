@@ -2,12 +2,13 @@ import { useLayoutEffect } from "react";
 import { useNavigate, type NavigateFunction } from "react-router-dom";
 import { toast } from "sonner";
 import { workbenchMessageOptions } from "@workbench/components/ui/sonner";
-import { Home, Images, Redo2, Undo2 } from "lucide-react";
+import { Home, Images, Redo2, Trash2, Undo2 } from "lucide-react";
 import type { PluginMenuItem } from "@infinite-canvas/plugin-sdk";
 import { canvasUndo, canvasRedo, menus } from "@infinite-canvas/plugin-sdk/builtin";
 import { PluginError } from "@infinite-canvas/shared/plugins";
 import type { CanvasSession } from "@workbench/lib/canvas/canvas-session";
 import { builtinPlugin } from "@workbench/lib/plugins/registry";
+import { useCanvasUiStore } from "@workbench/stores/canvas/use-canvas-ui-store";
 
 export function registerCanvasProjectMenu(session: CanvasSession, navigate: NavigateFunction, feedback: Pick<typeof toast, "error"> = toast) {
     let active = true;
@@ -43,6 +44,11 @@ export function registerCanvasProjectMenu(session: CanvasSession, navigate: Navi
                             try { await ctx.commands.execute(canvasRedo, undefined, options); }
                             catch (error) { report(error, "暂时无法重做，请重试。"); }
                         },
+                    },
+                    { id: "builtin:project:delete:separator", type: "separator" },
+                    {
+                        id: "builtin:project:delete", type: "action", danger: true, icon: <Trash2 />, title: "删除画布",
+                        run: () => useCanvasUiStore.getState().setDeleteProjectIds([canvas.projectId]),
                     },
                 ];
                 return [...defaults, ...items];

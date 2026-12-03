@@ -7,6 +7,7 @@ import { Ellipsis } from "lucide-react";
 import { canvasThemes } from "@workbench/lib/canvas-theme";
 import { getNodeDefinition, readNodeResource } from "@workbench/lib/canvas/node-registry";
 import { formatBytes, getDataUrlByteSize } from "@workbench/lib/image-utils";
+import { storage } from "@workbench/services/storage/runtime";
 import { useThemeStore } from "@workbench/stores/use-theme-store";
 import { CanvasNodeType, type CanvasNodeData } from "@infinite-canvas/shared/canvas/schema/canvas";
 import { type ViewportTransform } from "@workbench/types/canvas";
@@ -24,13 +25,32 @@ type CanvasNodeHoverToolbarProps = {
 };
 
 export function CanvasNodeHoverToolbar({ node, viewport, onKeep, onLeave, extraTools = [] }: CanvasNodeHoverToolbarProps) {
-    const [preferences, setPreferences] = useState<ImageToolbarPreferences>(() => {
-        const stored = window.localStorage.getItem(IMAGE_TOOLBAR_PREFERENCES_KEY);
-        return stored ? JSON.parse(stored) : { visibility: {}, showLabels: false };
-    });
+    const [preferences, setPreferences] = useState<ImageToolbarPreferences>({ visibility: {}, showLabels: false });
     const [draftPreferences, setDraftPreferences] = useState(preferences);
     const [imageToolSettingsOpen, setImageToolSettingsOpen] = useState(false);
     const theme = canvasThemes[useThemeStore((state) => state.theme)];
+
+    useEffect(() => {
+        let active = true;
+        void storage.preferences.getItem<ImageToolbarPreferences>(IMAGE_TOOLBAR_PREFERENCES_KEY).then((saved) => {
+            if (!active) return;
+            if (saved && typeof saved === "object") {
+                setPreferences(saved);
+                setDraftPreferences(saved);
+                return;
+            }
+            const legacy = localStorage.getItem(IMAGE_TOOLBAR_PREFERENCES_KEY);
+            if (!legacy) return;
+            try {
+                const parsed = JSON.parse(legacy) as ImageToolbarPreferences;
+                setPreferences(parsed);
+                setDraftPreferences(parsed);
+                void storage.preferences.setItem(IMAGE_TOOLBAR_PREFERENCES_KEY, parsed);
+                localStorage.removeItem(IMAGE_TOOLBAR_PREFERENCES_KEY);
+            } catch { /* 旧值损坏时使用默认配置 */ }
+        }).catch(() => undefined);
+        return () => { active = false; };
+    }, []);
 
     useEffect(() => {
         setImageToolSettingsOpen(false);
@@ -66,7 +86,7 @@ export function CanvasNodeHoverToolbar({ node, viewport, onKeep, onLeave, extraT
 
     const saveImageToolSettings = () => {
         setPreferences(draftPreferences);
-        window.localStorage.setItem(IMAGE_TOOLBAR_PREFERENCES_KEY, JSON.stringify(draftPreferences));
+        void storage.preferences.setItem(IMAGE_TOOLBAR_PREFERENCES_KEY, draftPreferences).catch(() => undefined);
         closeImageToolSettings();
     };
 
