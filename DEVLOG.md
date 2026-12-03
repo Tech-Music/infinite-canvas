@@ -65,6 +65,18 @@
 - 模型收口：自动连接改为合并新增模型而不是只在空分组时写入；过滤 `chatgpt_alpha_model_external_access_reserved_*`；状态条显示内置模型数量。
 - 当前内置渠道 16 个模型，含 2.6 三个变体；`2.6-flare` / `2.6-sunburst` 未单独实测。
 
+## 2026-12-03 GIF、代理回显与插件下载
+
+- GIF：调用脚本接收 `outputFormat`、`frameCount`、`frameDurationMs`，GIF 请求固定单张并发送 `output_format=gif`、`frame_count`、`frame_duration_ms`；生成设置、画布节点元数据、重试参数和结果 MIME 已贯通。GIF 模式隐藏透明背景和生成张数，切到非 2.6 模型时自动按普通图片显示。
+- 后端直测：`gpt-image-2.6`、5 帧、每帧 200ms，HTTP 200、80,107 字节、`GIF89a`、约 67.4 秒；GIF 请求带参考图会被脚本拒绝。
+- 代理回显：号池代理本来就写在 `data/account-pool/source/config.json`，之前只是设置页没有读取；新增 `getProxy` 和页面加载回显，`POST /api/pool {action:"proxy"}` 无 `proxy` 字段时返回已保存值，实测为 `http://127.0.0.1:7897`。
+- 插件下载：默认市场 `raw.githubusercontent.com` 直连失败；本地服务新增 Node `http`/`https` CONNECT 代理下载，读取账号池已保存代理，失败再直连。实测 `/api/plugins/index` 返回 200，安装 `canvas-plugin-api-stats@1.0.0` 返回 200，随后删除测试插件。
+- 2.5：固定后端源码和 `pool-gif-v3` 补丁只声明 `gpt-image-2` 与 2.6 变体，没有 2.5；渠道里看到的 2.5 来自对应渠道自己的服务，不是内置号池。
+- 缓存：`data/preferences` 约 3.8MB，其中提示词缓存约 3.7MB；这是磁盘占用，打开提示词库时才解析，不是常驻大内存。
+- 审查：ponytail 标准级（新增网络下载 + 用户设置 + 数据流），修复 GIF 在切换模型后仍隐藏透明背景/张数的问题；插件代理不记录代理地址和凭据，仅记录目标主机。
+- Impeccable 检测器对 `image-settings-panel.tsx`、`config-account-pool.tsx` 返回空数组。
+- 未验证：GIF 从网页按钮到入画布的完整一次生成（只做了后端直测和 UI/数据流检查）；2.6-flare / 2.6-sunburst 的 GIF；纯 Web 插件市场仍走浏览器直连，不经过本地代理。
+
 
 
 
