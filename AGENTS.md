@@ -128,6 +128,11 @@
 - 建议关闭 PR 前，必须先向用户分别说明需求价值、实现质量、可保留的思路和建议处理方式，并取得用户明确确认；批量关闭时也要让用户能看清每个 PR 的需求是否仍需保留。
 - 可以先在独立分支审查、修复、测试和准备提交；任何合并进 `main` 的操作都必须先说明修复内容、测试结果、风险与冲突，并取得用户明确同意。需要 force-push PR 作者分支时也必须提前说明影响并取得同意。
 
+## 上游项目与集成
+
+- 衣姿 PoseWear：`https://github.com/atuizz/posewear`（MIT）。造型台参考其人物、服装、姿势、发型、场景素材分类和组合生成流程；素材目录在运行时读取 `https://posewear.pages.dev/`，图片仍从上游素材域加载，不复制进本仓库。上游改版后检查 `packages/workbench/src/components/posewear/catalog.ts` 的目录解析和页面功能；保留页面来源链接与素材版权说明，不把 PoseWear 当作本产品名称或冒充官方。
+- ChatGPT2API：`https://github.com/basketikun/chatgpt2api`；DSH 号池插件：`https://github.com/yang0/chatgpt2api-dsh`。内置号池的固定源码提交、运行时和 `pool-gif-v3` 补丁升级时，先核对上游接口、模型目录和许可。
+
 ## 项目注意事项
 
 - 项目不考虑多人或多窗口协作，不引入 CRDT、Yjs 或为协作迁移画布状态权威；网页持有实时编辑状态，本地服务负责持久化，保留 MCP 网页/项目绑定。允许多个窗口打开，当前按最后保存的内容生效，不做覆盖拦截，不因其他窗口的普通保存弹出内容更新提示。

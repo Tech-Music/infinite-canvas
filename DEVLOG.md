@@ -77,6 +77,19 @@
 - Impeccable 检测器对 `image-settings-panel.tsx`、`config-account-pool.tsx` 返回空数组。
 - 未验证：GIF 从网页按钮到入画布的完整一次生成（只做了后端直测和 UI/数据流检查）；2.6-flare / 2.6-sunburst 的 GIF；纯 Web 插件市场仍走浏览器直连，不经过本地代理。
 
+## 2026-12-03 造型台与 GIF 开关修复
+
+- GIF 开关根因：画布图片节点的 `buildNodeConfig` 没有读取节点自己的 `outputFormat` / 帧参数，关闭后仍回落到全局 `outputFormat:"gif"`，所以开关保持开启并继续隐藏透明背景和生成张数。补上节点配置后，画布切到 2.6、关闭 GIF，开关保持关闭，透明背景和生成张数恢复；浏览器实测通过，测试节点模型已恢复为原来的 `gpt-image-2`。
+- 造型台：新增内置独立页「造型」和画布「扩展节点与工具 → 造型台」全屏面板，共用同一套素材选择与生成组件。页面覆盖人物、服装、姿势、发型、场景、其他六类，包含 12 个上游素材库、搜索、角度切换、已选参考编号、人物/画风/景别/比例/张数设置和可编辑提示词。
+- 素材目录：运行时读取 `https://posewear.pages.dev/` 的 app 哈希与 12 个目录文件，图片按 `pwimg.0vo.pro` 或条目绝对地址加载；不复制图片进仓库。目录解析修正了缺少 `assets/` 前缀导致 JSON 拉到 404 页面、报 `Unexpected token '<'` 的问题。
+- 生成：通过宿主插件模型能力 `ctx.models.generateImage` 复用当前渠道；显式传 `outputFormat:"png"`，避免继承全局 GIF 后带参考图报错。结果经 `ctx.images.store` 写入本地图片存储并 `registerMediaAsset` 加入「我的资产」；面板模式另提供「插入画布」。实测选择人像参考、`gpt-image-2.6`、1:1 生成 1 张成功，结果为 1254×1254 PNG，已写入 `data/assets/images`。
+- 插件 SDK：`GenerateImageInput` 新增可选 `outputFormat`（png/gif），默认 PNG；模型调用选项类型补齐 GIF 帧字段，解决此前 GIF 代码的类型缺口。
+- 上游规则：AGENTS.md 新增「上游项目与集成」，记录 PoseWear、chatgpt2api、chatgpt2api-dsh 地址、许可和升级检查点；页面保留来源链接与图片版权说明。
+- 审查：ponytail 标准级（新增页面、网络目录、生成与数据写入）。修复目录 URL、GIF 状态回落、移动端右栏塌陷和主按钮不可见；远程图片地址限制为 http/https；未新增数据删除或凭据读取。
+- Impeccable 检测器对 `components/posewear`、`image-settings-panel.tsx`、`canvas-node-prompt-panel.tsx` 返回空数组；桌面 1280 和手机 390 已截图检查。手机端改为页面自然滚动，生成按钮吸底。
+- 类型检查：workbench 仍有多处既有类型错误；本次新增的 posewear、`services/api/image`、插件 SDK 相关错误已清零。
+- 未验证：画布造型台面板的「插入画布」按钮尚未实际生成并插入；上游 12 个库只抽查人像/服装，其余目录切换和远程图片稳定性待验收。
+
 
 
 
