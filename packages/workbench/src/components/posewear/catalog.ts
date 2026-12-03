@@ -12,6 +12,9 @@ export type PosewearCategoryId = PosewearSlot;
 
 export type PosewearImage = { image: string; thumb: string; original: string; label: string };
 
+export type PosewearFilterKey = "line" | "cat" | "ang" | "col" | "item" | "sec" | "len" | "st" | "emo" | "int" | "era";
+export type PosewearFilter = { key: PosewearFilterKey; label: string };
+
 export type PosewearItem = {
     key: string;
     library: PosewearLibraryId;
@@ -21,6 +24,8 @@ export type PosewearItem = {
     description: string;
     meta: string;
     images: PosewearImage[];
+    filters: Record<string, string[]>;
+    search: string;
 };
 
 type RawAngle = { zh?: string; en?: string; t?: string; i?: string; m?: string; o?: string };
@@ -28,6 +33,7 @@ type RawItem = {
     id: string; no?: string; ti?: string; zh?: string; en?: string; ja?: string;
     cat?: string; catEn?: string; sec?: string; len?: string; st?: string;
     line?: string; lineEn?: string; light?: string; kw?: string;
+    era?: string; emo?: string; int?: string; setting?: string; dims?: string; gender?: string;
     angles?: RawAngle[]; t?: string; i?: string; m?: string; o?: string;
 };
 
@@ -49,6 +55,34 @@ const LIBRARY_LIST: Library[] = [
 ];
 
 export const POSEWEAR_LIBRARIES = Object.fromEntries(LIBRARY_LIST.map((item) => [item.id, item])) as Record<PosewearLibraryId, Library>;
+
+export const POSEWEAR_FILTERS: Record<PosewearLibraryId, PosewearFilter[]> = {
+    pose: [{ key: "line", label: "系列" }, { key: "cat", label: "分类" }, { key: "ang", label: "角度" }],
+    depth: [{ key: "line", label: "系列" }, { key: "cat", label: "分类" }, { key: "ang", label: "角度" }],
+    costume: [{ key: "cat", label: "分类" }, { key: "col", label: "颜色" }, { key: "item", label: "单品" }],
+    anime: [{ key: "cat", label: "分类" }, { key: "col", label: "颜色" }, { key: "item", label: "单品" }],
+    portrait: [{ key: "sec", label: "类型" }, { key: "len", label: "发长" }, { key: "st", label: "发型" }],
+    expr: [{ key: "emo", label: "情绪" }, { key: "int", label: "强度" }],
+    hair: [{ key: "cat", label: "分类" }],
+    dyn: [{ key: "era", label: "朝代" }, { key: "ang", label: "角度" }],
+    scene: [{ key: "cat", label: "分类" }, { key: "ang", label: "机位" }],
+    light: [{ key: "cat", label: "分类" }, { key: "ang", label: "机位" }],
+    prop: [{ key: "cat", label: "分类" }, { key: "ang", label: "视角" }],
+    furn: [{ key: "cat", label: "分类" }, { key: "ang", label: "视角" }],
+};
+
+const COLOR_LABELS: Record<string, string> = {
+    black: "黑", white: "白", red: "红", pink: "粉", blue: "蓝", navy: "藏青",
+    brown: "棕", beige: "米", ivory: "象牙白", grey: "灰", gray: "灰", green: "绿",
+    yellow: "黄", purple: "紫", gold: "金", silver: "银", khaki: "卡其",
+    burgundy: "酒红", orange: "橙", cream: "奶油", mint: "薄荷", lavender: "薰衣草", olive: "橄榄",
+};
+const ITEM_LABELS: Record<string, string> = {
+    dress: "连衣裙", skirt: "半身裙", shorts: "短裤", trousers: "长裤", jeans: "牛仔裤",
+    coat: "大衣", jacket: "夹克", cardigan: "开衫", blouse: "衬衫", sweater: "毛衣",
+    camisole: "吊带", bra: "文胸", swimsuit: "泳衣", boots: "靴子", "high heels": "高跟鞋",
+    sneakers: "运动鞋", sandals: "凉鞋", tights: "连裤袜", stockings: "长筒袜",
+};
 
 export const POSEWEAR_CATEGORIES: { id: PosewearCategoryId; label: string; libraries: PosewearLibraryId[] }[] = [
     { id: "person", label: "人物", libraries: ["portrait"] },
@@ -121,18 +155,46 @@ function itemImages(raw: RawItem, host: string): PosewearImage[] {
     }));
 }
 
+function filterValues(raw: RawItem, images: PosewearImage[]) {
+    const values: Record<string, string[]> = {};
+    const add = (key: string, value: string | undefined) => {
+        if (!value) return;
+        (values[key] ||= []).push(value);
+    };
+    add("line", raw.line);
+    add("cat", raw.cat);
+    add("sec", raw.sec);
+    add("len", raw.len);
+    add("st", raw.st);
+    add("emo", raw.emo);
+    add("int", raw.int);
+    add("era", raw.era);
+    values.ang = [...new Set(images.map((image) => image.label).filter(Boolean))];
+    const keywords = ` ${String(raw.kw || "").toLowerCase()} `;
+    values.col = Object.entries(COLOR_LABELS).filter(([word]) => keywords.includes(` ${word} `)).map(([, label]) => label);
+    const description = ` ${String(raw.en || "").toLowerCase().replace(/,/g, " ")} `;
+    values.item = Object.entries(ITEM_LABELS).filter(([word]) => description.includes(` ${word} `)).map(([, label]) => label);
+    return values;
+}
+
 function toItem(raw: RawItem, library: Library, host: string): PosewearItem | null {
     const images = itemImages(raw, host).filter((image) => image.image || image.thumb);
     if (!images.length) return null;
+    const filters = filterValues(raw, images);
+    const title = raw.ti || (raw.no ? `${raw.no} · ${raw.cat || library.label}` : raw.zh || raw.en || raw.id);
+    const description = raw.zh || raw.en || raw.ti || "";
+    const search = [raw.id, raw.no, title, description, raw.en, raw.ja, raw.kw, raw.cat, raw.line, raw.sec, raw.len, raw.st, raw.emo, raw.era, ...Object.values(filters).flat()].filter(Boolean).join(" ").toLowerCase();
     return {
         key: `${library.id}:${raw.id}`,
         library: library.id,
         slot: library.slot,
         id: raw.id,
-        title: raw.ti || (raw.no ? `${raw.no} · ${raw.cat || library.label}` : raw.zh || raw.en || raw.id),
-        description: raw.zh || raw.en || raw.ti || "",
+        title,
+        description,
         meta: [raw.cat || raw.sec || raw.line, raw.light].filter(Boolean).join(" · "),
         images,
+        filters,
+        search,
     };
 }
 
