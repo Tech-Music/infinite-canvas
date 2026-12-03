@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { saveAs } from "file-saver";
-import { Boxes, Check, LoaderCircle, Mountain, PersonStanding, Scissors, Shirt, Sparkles, UserRound } from "lucide-react";
+import { Boxes, LoaderCircle, Mountain, PersonStanding, Plus, Scissors, Shirt, Sparkles, UserRound } from "lucide-react";
 import { nanoid } from "nanoid";
 import { toast } from "sonner";
 
@@ -15,7 +15,7 @@ import { readImageBlob } from "@workbench/services/image-storage";
 import { registerMediaAsset } from "@workbench/stores/use-asset-store";
 import { useConfigStore, useEffectiveConfig } from "@workbench/stores/use-config-store";
 import { cn } from "@infinite-canvas/plugin-sdk/ui/utils";
-import { POSEWEAR_CATEGORIES, POSEWEAR_LIBRARIES, POSEWEAR_REPO, type PosewearCategoryId, type PosewearItem, type PosewearLibraryId, type PosewearSlot } from "./catalog";
+import { POSEWEAR_CATEGORIES, POSEWEAR_REPO, posewearImage, type PosewearCategoryId, type PosewearItem, type PosewearLibraryId, type PosewearSlot } from "./catalog";
 import { buildPosewearPrompt, flattenSelections, POSEWEAR_CHARACTERS, POSEWEAR_RATIOS, POSEWEAR_SHOTS, POSEWEAR_SLOT_LIMIT, POSEWEAR_STYLES, referenceUrls, type PosewearSelections } from "./prompt";
 import { PosewearBoard, type PosewearResult } from "./board";
 import { PosewearPicker } from "./picker";
@@ -47,15 +47,13 @@ export function PosewearStudio({ ctx, mode, canvas }: { ctx: PluginContext; mode
     const selectedEntries = useMemo(() => flattenSelections(selected), [selected]);
     const generatedPrompt = useMemo(() => buildPosewearPrompt(selected, { character, style, shot, extra, negative }), [selected, character, style, shot, extra, negative]);
     const model = config.imageModel || config.model;
-    const counts = useMemo(() => Object.fromEntries(POSEWEAR_CATEGORIES.map((entry) => [entry.id, selected[entry.id].length])) as Record<PosewearCategoryId, number>, [selected]);
-    const categoryEntry = POSEWEAR_CATEGORIES.find((entry) => entry.id === category) ?? POSEWEAR_CATEGORIES[0];
 
     useEffect(() => { if (!promptDirty) setPrompt(generatedPrompt); }, [generatedPrompt, promptDirty]);
 
     const place = (key: string) => setPositions((current) => {
         if (current[key]) return current;
         const index = Object.keys(current).length;
-        return { ...current, [key]: { x: 32 + (index % 3) * 186, y: 32 + Math.floor(index / 3) * 236 } };
+        return { ...current, [key]: { x: 32 + (index % 2) * 186, y: 32 + Math.floor(index / 2) * 236 } };
     });
     const toggle = (item: PosewearItem, angle: number) => {
         place(item.key);
@@ -72,7 +70,7 @@ export function PosewearStudio({ ctx, mode, canvas }: { ctx: PluginContext; mode
     const setAngle = (slot: PosewearSlot, key: string, angle: number) => setSelected((current) => ({ ...current, [slot]: current[slot].map((entry) => entry.item.key === key ? { ...entry, angle } : entry) }));
     const remove = (slot: PosewearSlot, key: string) => setSelected((current) => ({ ...current, [slot]: current[slot].filter((entry) => entry.item.key !== key) }));
     const clear = () => { setSelected(EMPTY); setPositions({}); setResults([]); };
-    const arrange = () => setPositions(Object.fromEntries(selectedEntries.map((entry, index) => [entry.item.key, { x: 32 + (index % 3) * 186, y: 32 + Math.floor(index / 3) * 236 }])));
+    const arrange = () => setPositions(Object.fromEntries(selectedEntries.map((entry, index) => [entry.item.key, { x: 32 + (index % 2) * 186, y: 32 + Math.floor(index / 2) * 236 }])));
     const openPicker = (next: PosewearCategoryId, library?: PosewearLibraryId) => {
         setCategory(next);
         setPickerLibrary(library || POSEWEAR_CATEGORIES.find((entry) => entry.id === next)!.libraries[0]);
@@ -85,7 +83,7 @@ export function PosewearStudio({ ctx, mode, canvas }: { ctx: PluginContext; mode
         setError("");
         setResults([]);
         try {
-            const response = await ctx.models.generateImage({ prompt: prompt.trim(), references: referenceUrls(selected), count: Math.max(1, Math.min(4, Number(count) || 1)), size: ratio === "auto" ? "auto" : computeMediaSize("1k", ratio), outputFormat: "png", model: model || undefined, signal: ctx.signal });
+            const response = await ctx.models.generateImage({ prompt: prompt.trim(), references: referenceUrls(selected), count: Math.max(1, Math.min(4, Number(count) || 1)), size: ratio === "auto" ? await autoSize(selected, ctx.signal) : computeMediaSize("1k", ratio), outputFormat: "png", model: model || undefined, signal: ctx.signal });
             const next: PosewearResult[] = [];
             for (const dataUrl of response.images) {
                 ctx.signal.throwIfAborted();
@@ -133,20 +131,29 @@ export function PosewearStudio({ ctx, mode, canvas }: { ctx: PluginContext; mode
             </div>
             <ModelPicker config={config} value={model} capability="image" onChange={(value) => updateConfig("imageModel", value)} className="w-[min(220px,48vw)]" onMissingConfig={() => openConfigDialog(true)} />
         </header> : null}
-        <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto lg:grid-cols-[190px_minmax(0,1fr)_348px] lg:overflow-hidden">
-            <aside className="border-b p-2 lg:border-b-0 lg:border-r">
-                <div className="flex gap-1 overflow-x-auto lg:flex-col">
-                    {POSEWEAR_CATEGORIES.map((entry) => { const Icon = CATEGORY_ICONS[entry.id]; const active = entry.id === category; return <button key={entry.id} type="button" onClick={() => openPicker(entry.id)} className={cn("flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition", active ? "bg-accent font-medium" : "text-muted-foreground hover:bg-accent/60 hover:text-foreground")}><Icon className="size-4" /><span>{entry.label}</span><span className="ml-auto text-[10px] opacity-50">{counts[entry.id] || ""}</span></button>; })}
+        <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto lg:grid-cols-[210px_minmax(0,1fr)_360px] lg:overflow-hidden">
+            <aside className="border-b p-2.5 lg:min-h-0 lg:overflow-y-auto lg:border-b-0 lg:border-r">
+                <div className="grid grid-cols-2 gap-2 lg:grid-cols-1">
+                    {POSEWEAR_CATEGORIES.map((entry) => {
+                        const Icon = CATEGORY_ICONS[entry.id];
+                        const entries = selected[entry.id];
+                        return <div key={entry.id} className={cn("rounded-2xl border bg-card/70 p-2.5 transition", category === entry.id && pickerOpen ? "border-foreground/30 shadow-sm" : "")}>
+                            <div className="flex items-center gap-2 text-xs font-medium"><Icon className="size-4 text-muted-foreground" /><span>{entry.label}</span><span className="ml-auto text-[10px] text-muted-foreground">{entries.length}/{POSEWEAR_SLOT_LIMIT[entry.id]}</span></div>
+                            <button type="button" onClick={() => openPicker(entry.id)} className="mt-2 flex h-8 w-full items-center justify-center gap-1 rounded-lg border border-dashed text-xs text-muted-foreground transition hover:border-foreground/40 hover:text-foreground"><Plus className="size-3.5" />{entries.length ? "更换" : "选择"}{entry.label}</button>
+                            {entries.length ? <div className="mt-2 grid grid-cols-3 gap-1.5">
+                                {entries.map((selection, index) => <button key={selection.item.key} type="button" onClick={() => openPicker(entry.id)} title={selection.item.title} className="relative aspect-square overflow-hidden rounded-lg border bg-muted">
+                                    <img src={posewearImage(selection.item, selection.angle, "thumb")} alt={selection.item.title} className="size-full object-cover" />
+                                    <span className="absolute left-0 top-0 grid size-4 place-items-center rounded-br bg-foreground text-[9px] text-background">{index + 1}</span>
+                                </button>)}
+                            </div> : null}
+                        </div>;
+                    })}
                 </div>
-                <div className="mt-3 hidden border-t pt-3 lg:block">
-                    <p className="mb-1.5 px-2.5 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">{categoryEntry.label}素材库</p>
-                    <div className="space-y-1">{categoryEntry.libraries.map((id) => <button key={id} type="button" onClick={() => openPicker(category, id)} className="flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-xs text-muted-foreground transition hover:bg-accent/60 hover:text-foreground"><span>{POSEWEAR_LIBRARIES[id].label}</span>{pickerLibrary === id && pickerOpen ? <Check className="size-3.5" /> : null}</button>)}</div>
-                    <p className="mt-4 text-[11px] leading-5 text-muted-foreground">素材目录来自 <a href={POSEWEAR_REPO} target="_blank" rel="noreferrer" className="underline underline-offset-2">PoseWear</a>；图片版权归原作者。</p>
-                </div>
+                <p className="mt-3 text-[11px] leading-5 text-muted-foreground">素材目录来自 <a href={POSEWEAR_REPO} target="_blank" rel="noreferrer" className="underline underline-offset-2">PoseWear</a>；图片版权归原作者。</p>
             </aside>
             <section className="flex min-h-[520px] min-w-0 flex-col lg:min-h-0"><PosewearBoard selections={selected} positions={positions} setPositions={setPositions} onRemove={remove} onAngle={setAngle} onClear={clear} onArrange={arrange} results={results} canvas={canvas} onInsert={insert} onDownload={download} /></section>
             <aside className="flex flex-col border-t lg:min-h-0 lg:border-t-0 lg:border-l">
-                <div className="space-y-4 p-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+                <div className="max-h-none shrink-0 space-y-3 overflow-y-auto border-b p-3 lg:max-h-[54%]">
                     <div className="flex items-center justify-between"><h2 className="text-xs font-semibold">生成设置</h2><span className="text-[11px] text-muted-foreground">已选 {selectedEntries.length} 张参考</span></div>
                     {mode === "panel" ? <Setting label="模型"><ModelPicker config={config} value={model} capability="image" onChange={(value) => updateConfig("imageModel", value)} className="w-full" onMissingConfig={() => openConfigDialog(true)} /></Setting> : null}
                     <div className="grid grid-cols-2 gap-2">
@@ -158,10 +165,10 @@ export function PosewearStudio({ ctx, mode, canvas }: { ctx: PluginContext; mode
                         <Setting label="补充要求"><input className={fieldClass} value={extra} onChange={(event) => setExtra(event.target.value)} placeholder="光影、情绪…" /></Setting>
                     </div>
                     <Setting label="避免"><input className={fieldClass} value={negative} onChange={(event) => setNegative(event.target.value)} placeholder="畸形手指、水印…" /></Setting>
-                    <section className="space-y-2">
-                        <div className="flex items-center justify-between"><h2 className="text-xs font-semibold">提示词</h2><button type="button" className="text-[11px] text-muted-foreground hover:text-foreground" onClick={() => { setPromptDirty(false); setPrompt(generatedPrompt); }}>重新生成</button></div>
-                        <textarea value={prompt} onChange={(event) => { setPromptDirty(true); setPrompt(event.target.value); }} aria-label="造型提示词" rows={9} className="w-full resize-y rounded-lg border bg-transparent px-2.5 py-2 text-xs leading-5 outline-none focus-visible:ring-2 focus-visible:ring-ring" />
-                    </section>
+                </div>
+                <div className="flex min-h-[210px] flex-1 flex-col gap-2 p-3">
+                    <div className="flex items-center justify-between"><h2 className="text-xs font-semibold">提示词</h2><button type="button" className="text-[11px] text-muted-foreground hover:text-foreground" onClick={() => { setPromptDirty(false); setPrompt(generatedPrompt); }}>重新生成</button></div>
+                    <textarea value={prompt} onChange={(event) => { setPromptDirty(true); setPrompt(event.target.value); }} aria-label="造型提示词" className="min-h-0 flex-1 resize-none rounded-xl border bg-transparent px-3 py-2.5 text-sm leading-6 outline-none focus-visible:ring-2 focus-visible:ring-ring" />
                 </div>
                 <div className="sticky bottom-0 z-10 shrink-0 border-t bg-background p-3 lg:static">
                     <Button type="button" className="w-full" disabled={busy || !prompt.trim()} onClick={() => void generate()}>{busy ? <LoaderCircle className="size-4 animate-spin" /> : <Sparkles className="size-4" />}{busy ? "正在生成…" : "生成造型图"}</Button>
@@ -175,3 +182,36 @@ export function PosewearStudio({ ctx, mode, canvas }: { ctx: PluginContext; mode
 
 const fieldClass = "h-8 w-full min-w-0 rounded-md border bg-transparent px-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring";
 function Setting({ label, children }: { label: string; children: ReactNode }) { return <label className="grid min-w-0 gap-1 text-[11px] text-muted-foreground"><span>{label}</span>{children}</label>; }
+
+async function autoSize(selections: PosewearSelections, signal: AbortSignal) {
+    const source = selections.pose[0] || selections.person[0] || selections.outfit[0] || selections.other[0];
+    if (!source) return "auto";
+    const dimensions = await imageDimensions(posewearImage(source.item, source.angle, "image"), signal);
+    if (!dimensions) return selections.pose.length ? computeMediaSize("1k", "3:4") : "auto";
+    const target = dimensions.width / dimensions.height;
+    const ratio = POSEWEAR_RATIOS.filter((value) => value !== "auto").reduce((best, value) => {
+        const [width, height] = value.split(":").map(Number);
+        const [bestWidth, bestHeight] = best.split(":").map(Number);
+        return Math.abs(width / height - target) < Math.abs(bestWidth / bestHeight - target) ? value : best;
+    }, "1:1");
+    return computeMediaSize("1k", ratio);
+}
+
+function imageDimensions(url: string, signal: AbortSignal) {
+    return new Promise<{ width: number; height: number } | null>((resolve) => {
+        const image = new Image();
+        const finish = (value: { width: number; height: number } | null) => {
+            window.clearTimeout(timer);
+            signal.removeEventListener("abort", abort);
+            image.onload = null;
+            image.onerror = null;
+            resolve(value);
+        };
+        const abort = () => finish(null);
+        const timer = window.setTimeout(() => finish(null), 3000);
+        image.onload = () => finish(image.naturalWidth > 0 && image.naturalHeight > 0 ? { width: image.naturalWidth, height: image.naturalHeight } : null);
+        image.onerror = () => finish(null);
+        signal.addEventListener("abort", abort, { once: true });
+        image.src = url;
+    });
+}

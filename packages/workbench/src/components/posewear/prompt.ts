@@ -104,7 +104,8 @@ export function buildPosewearPrompt(selections: PosewearSelections, options: {
     if (poses.length) {
         const details = poses.map(({ item }) => item.description).filter(Boolean);
         const directions = poses.map((selection) => `图 ${numbers.get(selection.item.key)} 使用${angleLabel(selection) || "参考"}角度`).join("、");
-        lines.push(`姿势与机位：严格使用${refs(poses)} 中的姿势和拍摄角度（${directions}），保持参考图的镜头方向、身体朝向和构图，不要改成正面肖像，即使画幅是方形也不要自动切成正面头像${details.length ? `。参考姿势：${details.join("；")}` : ""}。`);
+        const fullPose = shot[0] === "auto" ? "完整展示参考姿势，不要裁切头部、手脚或身体；" : "";
+        lines.push(`姿势与机位：严格使用${refs(poses)} 中的姿势和拍摄角度（${directions}），保持参考图的镜头方向、身体朝向和构图，${fullPose}不要改成正面肖像，即使画幅是方形也不要自动切成正面头像${details.length ? `。参考姿势：${details.join("；")}` : ""}。`);
     }
     if (hair.length) {
         const labels = hair.map((selection) => angleLabel(selection)).filter(Boolean).join("、");
