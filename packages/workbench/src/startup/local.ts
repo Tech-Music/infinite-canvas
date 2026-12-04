@@ -23,12 +23,10 @@ export async function startLocal() {
     initializeNetwork(createLocalNetwork(location.origin));
     initializeChannels(createHttpChannels());
     const { loadChannelConfig, useConfigStore } = await import("../stores/use-config-store");
-    await useConfigStore.persist.rehydrate();
-    await loadChannelConfig();
     const { usePromptSourceStore } = await import("../stores/use-prompt-source-store");
-    await usePromptSourceStore.persist.rehydrate();
     const { useThemeStore } = await import("../stores/use-theme-store");
-    await useThemeStore.persist.rehydrate();
+    await Promise.all([useConfigStore.persist.rehydrate(), usePromptSourceStore.persist.rehydrate(), useThemeStore.persist.rehydrate()]);
+    await loadChannelConfig();
     const { createHttpModels } = await import("../services/api/models/http");
     initializeModels(createHttpModels());
     const { createHttpPlugins } = await import("../services/plugins/http");

@@ -21,6 +21,7 @@ export function mountPool(app: Express, pool: PoolService) {
                 case "account-refresh": result = await pool.refreshAccounts(body.ref ? String(body.ref) : undefined); break;
                 case "proxy": result = typeof body.proxy === "string" ? await pool.setProxy(body.proxy) : await pool.getProxy(); break;
                 case "channel": result = await pool.channel(); break;
+                case "agent-key": result = await pool.agent(body.regenerate === true); break;
                 case "models": result = await pool.models(); break;
                 default: throw new Error("未知的号池操作。");
             }

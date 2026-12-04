@@ -1,7 +1,7 @@
 import { Button } from "@infinite-canvas/plugin-sdk/ui/button";
 import { Input } from "@infinite-canvas/plugin-sdk/ui/input";
 import { Textarea } from "@infinite-canvas/plugin-sdk/ui/textarea";
-import { LoaderCircle, Mail, Plus, RefreshCw, ShieldCheck, Trash2, TriangleAlert, UserRound, UsersRound } from "lucide-react";
+import { Copy, LoaderCircle, Mail, Plus, RefreshCw, ShieldCheck, Trash2, TriangleAlert, UserRound, UsersRound } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { workbenchMessageOptions } from "@workbench/components/ui/sonner";
@@ -12,7 +12,7 @@ import styles from "./app-config-modal.module.css";
 import "./config-network.css";
 
 type PoolStatus = { phase: string; message: string; error?: string; baseUrl: string; runtime: string; dataDir: string; vaultCount: number; channelConfigured: boolean };
-type PoolAccount = { ref: string; email: string; type: string; status: string; quota: number; remaining: number; isCodex: boolean; lastError?: string };
+type PoolAccount = { ref: string; email: string; type: string; status: string; quota: number; isCodex: boolean; lastError?: string };
 type VaultItem = { id: string; email: string; state: string; lastError?: string };
 type PoolResponse = { ok: boolean; error?: string; [key: string]: unknown };
 type Tone = "success" | "pending" | "error" | "muted";
@@ -44,6 +44,8 @@ export function ConfigAccountPool() {
     const [vault, setVault] = useState<VaultItem[]>([]);
     const [text, setText] = useState("");
     const [proxy, setProxy] = useState("");
+    const [agentKey, setAgentKey] = useState("");
+    const [agentBaseUrl, setAgentBaseUrl] = useState("");
     const [busy, setBusy] = useState("");
     const [error, setError] = useState("");
     const channels = useConfigStore((state) => state.config.channels);
@@ -101,6 +103,11 @@ export function ConfigAccountPool() {
         let active = true;
         void callPool({ action: "proxy" }).then((data) => {
             if (active) setProxy(String((data as unknown as { proxy?: string }).proxy ?? ""));
+        }).catch(() => undefined);
+        void callPool({ action: "agent-key" }).then((data) => {
+            if (!active) return;
+            setAgentKey(String((data as unknown as { apiKey?: string }).apiKey ?? ""));
+            setAgentBaseUrl(String((data as unknown as { baseUrl?: string }).baseUrl ?? ""));
         }).catch(() => undefined);
         return () => { active = false; };
     }, [status?.phase]);
@@ -197,6 +204,20 @@ export function ConfigAccountPool() {
         await callPool({ action: "proxy", proxy });
         toast.success(proxy.trim() ? "号池代理已保存" : "已清除号池代理", workbenchMessageOptions.success);
     });
+    const regenerateAgentKey = () => run("agent-key", async () => {
+        const data = await callPool({ action: "agent-key", regenerate: true }) as unknown as { apiKey: string; baseUrl: string; revoked?: boolean };
+        setAgentKey(data.apiKey);
+        setAgentBaseUrl(data.baseUrl);
+        toast.success(data.revoked ? "已生成新的 Agent Key，旧 Key 已删除" : "已生成新的 Agent Key；旧 Key 未记录，无法自动删除", workbenchMessageOptions.success);
+    });
+    const copyAgentKey = async () => {
+        try { await navigator.clipboard.writeText(agentKey); toast.success("Agent Key 已复制", workbenchMessageOptions.success); }
+        catch { toast.error("复制失败，请手动选择 Key。", workbenchMessageOptions.error); }
+    };
+    const copyAgentBase = async () => {
+        try { await navigator.clipboard.writeText(agentBaseUrl); toast.success("Base URL 已复制", workbenchMessageOptions.success); }
+        catch { toast.error("复制失败，请手动选择地址。", workbenchMessageOptions.error); }
+    };
 
     const ready = status?.phase === "ready";
     const phaseTone: Tone = ready ? "success" : status?.phase === "error" ? "error" : running.has(status?.phase ?? "") ? "pending" : "muted";
@@ -218,7 +239,7 @@ export function ConfigAccountPool() {
                 <span className="ml-auto flex flex-wrap items-center gap-x-4 gap-y-1 text-xs tabular-nums text-(--channel-secondary)">
                     <span><b className="font-semibold text-(--workbench-elevated-text)">{vault.length}</b> 待授权</span>
                     <span><b className="font-semibold text-(--workbench-elevated-text)">{accounts.length}</b> 已入池</span>
-                    <span><b className="font-semibold text-(--workbench-elevated-text)">{totalQuota}</b> 总额度</span>
+                    <span><b className="font-semibold text-(--workbench-elevated-text)">{totalQuota}</b> 剩余额度</span>
                     <span>{poolChannel ? <><b className="font-semibold text-(--workbench-elevated-text)">{poolModelCount}</b> 内置模型</> : "内置号池未连接"}</span>
                 </span>
             </div>
@@ -276,11 +297,11 @@ export function ConfigAccountPool() {
                         </div>
                     </div>
                     {accounts.length ? <div className="overflow-hidden rounded-lg border border-(--channel-line)">
-                        <div className="hidden grid-cols-[minmax(0,1.6fr)_minmax(0,.9fr)_minmax(0,.9fr)_72px_96px] gap-3 border-b border-(--channel-line) bg-(--channel-segment) px-3 py-2 text-[11px] text-(--channel-secondary) sm:grid">
-                            <span>账号</span><span>类型</span><span>状态</span><span className="text-right">额度</span><span className="text-right">操作</span>
+                        <div className="hidden grid-cols-[minmax(0,1.6fr)_minmax(0,.9fr)_minmax(0,.9fr)_80px_96px] gap-3 border-b border-(--channel-line) bg-(--channel-segment) px-3 py-2 text-[11px] text-(--channel-secondary) sm:grid">
+                            <span>账号</span><span>类型</span><span>状态</span><span className="text-right">剩余额度</span><span className="text-right">操作</span>
                         </div>
                         <div className="divide-y divide-(--channel-line)">
-                            {accounts.map((account) => <div key={account.ref} className="grid min-w-0 gap-x-3 gap-y-1 px-3 py-2.5 sm:grid-cols-[minmax(0,1.6fr)_minmax(0,.9fr)_minmax(0,.9fr)_72px_96px] sm:items-center">
+                            {accounts.map((account) => <div key={account.ref} className="grid min-w-0 gap-x-3 gap-y-1 px-3 py-2.5 sm:grid-cols-[minmax(0,1.6fr)_minmax(0,.9fr)_minmax(0,.9fr)_80px_96px] sm:items-center">
                                 <span className="flex min-w-0 items-center gap-2 text-sm"><UserRound aria-hidden className="size-3.5 shrink-0 text-(--channel-tertiary)" /><span className="min-w-0 truncate" title={account.email}>{account.email}</span></span>
                                 <span className="text-xs text-(--channel-secondary)">{account.type || "未知类型"}{account.isCodex ? " · Codex" : ""}</span>
                                 <span className="flex items-center gap-1.5 text-xs"><span className={`size-1.5 rounded-full ${account.status === "正常" ? toneDot.success : account.status ? toneDot.pending : toneDot.muted}`} />{account.status || "未知状态"}</span>
@@ -302,6 +323,19 @@ export function ConfigAccountPool() {
             </div>
 
             <aside className="flex min-w-0 flex-col gap-5">
+                <section aria-labelledby="pool-agent-title" className="rounded-lg border border-(--channel-line) p-4">
+                    <h3 id="pool-agent-title" className="m-0 text-sm font-semibold">Agent API</h3>
+                    <p className="m-0 mt-1 text-xs leading-5 text-(--channel-secondary)">给 Codex、ZCode 或其他 OpenAI 兼容客户端使用；Key 只在本机保存。</p>
+                    <div className="mt-3 grid gap-2 text-xs">
+                        <div><div className="flex items-center justify-between"><span className="text-(--channel-secondary)">Base URL</span><button type="button" className="inline-flex items-center gap-1 text-[11px] text-(--channel-secondary) hover:text-(--channel-primary)" disabled={!agentBaseUrl} onClick={() => void copyAgentBase()}><Copy className="size-3" />复制</button></div><code className="mt-1 block truncate rounded bg-muted px-2 py-1.5 font-mono">{agentBaseUrl || "号池就绪后生成"}</code></div>
+                        <div><span className="text-(--channel-secondary)">API Key</span><Input className="mt-1 font-mono" value={agentKey} readOnly placeholder="号池就绪后生成" aria-label="Agent API Key" /></div>
+                    </div>
+                    <div className="mt-2 flex gap-1.5">
+                        <Button type="button" size="sm" className="flex-1" disabled={!agentKey} onClick={() => void copyAgentKey()}>复制 Key</Button>
+                        <Button type="button" size="sm" variant="outline" disabled={Boolean(busy)} onClick={regenerateAgentKey}>重新生成</Button>
+                    </div>
+                    <p className="m-0 mt-2 text-[11px] leading-5 text-(--channel-secondary)">示例：Base URL 填 <code>{agentBaseUrl || "http://127.0.0.1:38651/v1"}</code>，模型选 <code>gpt-image-2.6</code>。重新生成会让旧 Key 失效。</p>
+                </section>
                 <section aria-labelledby="pool-proxy-title" className="rounded-lg border border-(--channel-line) p-4">
                     <h3 id="pool-proxy-title" className="m-0 text-sm font-semibold">网络代理</h3>
                     <p className="m-0 mt-1 text-xs leading-5 text-(--channel-secondary)">登录和图片请求共用；留空直连。修改后保存。</p>

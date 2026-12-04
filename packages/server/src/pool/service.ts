@@ -12,7 +12,7 @@ const REQUEST_TIMEOUT_MS = 180_000;
 
 type AccountInput = { id?: string; email: string; password: string; totp_secret: string; access_token?: string; refresh_token?: string };
 type AuthResult = { ok?: boolean; email?: string; access_token?: string; refresh_token?: string; id_token?: string; error?: string; detail?: string };
-type BackendAccount = { access_token?: string; email?: string; type?: string; status?: string; quota?: number; remaining?: number; is_codex?: boolean; last_error?: string; reset_after?: string };
+type BackendAccount = { access_token?: string; email?: string; type?: string; status?: string; quota?: number; is_codex?: boolean; last_error?: string; reset_after?: string };
 
 function ref(token: string) {
     return createHash("sha256").update(token).digest("hex").slice(0, 24);
@@ -273,7 +273,6 @@ export function createPoolService({ dataDirectory, port = DEFAULT_PORT }: { data
             type: item.type ?? "",
             status: item.status ?? "",
             quota: Number(item.quota) || 0,
-            remaining: Number(item.remaining) || 0,
             isCodex: Boolean(item.is_codex),
             lastError: item.last_error ?? "",
         }));
@@ -317,6 +316,30 @@ export function createPoolService({ dataDirectory, port = DEFAULT_PORT }: { data
         return apiKey;
     };
     const channel = async () => ({ name: "内置号池", baseUrl: `${manager.baseUrl}/v1`, apiKey: await channelKey() });
+    const agentKeyFile = path.join(dataDirectory, "agent-key.json");
+    const agent = async (regenerate = false) => {
+        await ensureStarted();
+        let saved: { key?: string; id?: string } = {};
+        try { saved = JSON.parse(readFileSync(agentKeyFile, "utf8")) as { key?: string; id?: string }; } catch { /* 首次生成 */ }
+        if (!regenerate && typeof saved.key === "string" && saved.key) return { baseUrl: `${manager.baseUrl}/v1`, apiKey: saved.key };
+        let revoked = 0;
+        if (regenerate) {
+            const ids = saved.id ? [saved.id] : await call("/api/auth/users").then((result) => {
+                const items = (result as { items?: { id?: string; name?: string }[] }).items ?? [];
+                return items.filter((item) => item.id && item.name === "外部 Agent").map((item) => item.id!);
+            }).catch(() => []);
+            for (const id of ids) {
+                await call(`/api/auth/users/${encodeURIComponent(id)}`, { method: "DELETE" }).then(() => { revoked += 1; }).catch((error) => {
+                    logger.warn("旧 Agent Key 取消失败", { error });
+                });
+            }
+        }
+        const result = await call("/api/auth/users", { method: "POST", body: { name: "外部 Agent" } }) as { key?: string; item?: { id?: string } };
+        if (typeof result.key !== "string" || !result.key) throw new Error("号池未返回可用的 Agent Key。");
+        writeFileSync(agentKeyFile, JSON.stringify({ key: result.key, id: result.item?.id }), { mode: 0o600 });
+        logger.info("号池 Agent Key 已生成", { baseUrl: `${manager.baseUrl}/v1` });
+        return { baseUrl: `${manager.baseUrl}/v1`, apiKey: result.key, revoked: revoked > 0 };
+    };
     const models = async () => {
         const apiKey = await channelKey();
         const response = await fetch(`${manager.baseUrl}/v1/models`, {
@@ -346,6 +369,7 @@ export function createPoolService({ dataDirectory, port = DEFAULT_PORT }: { data
         deleteAccount,
         refreshAccounts,
         channel,
+        agent,
         models,
         setProxy,
         getProxy,
