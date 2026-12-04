@@ -14,6 +14,7 @@ import { workbenchMessageOptions } from "@workbench/components/ui/sonner";
 import { computeMediaSize } from "@workbench/lib/media-size";
 import { getPluginErrorMessage } from "@infinite-canvas/shared/plugins";
 import { readImageBlob } from "@workbench/services/image-storage";
+import { network } from "@workbench/services/network/runtime";
 import { registerMediaAsset, useAssetStore, type Asset } from "@workbench/stores/use-asset-store";
 import { useConfigStore, useEffectiveConfig } from "@workbench/stores/use-config-store";
 import { cn } from "@infinite-canvas/plugin-sdk/ui/utils";
@@ -53,6 +54,7 @@ export function PosewearStudio({ ctx, mode, canvas }: { ctx: PluginContext; mode
     const selectedEntries = useMemo(() => flattenSelections(selected), [selected]);
     const generatedPrompt = useMemo(() => buildPosewearPrompt(selected, { character, style, shot, extra, negative }), [selected, character, style, shot, extra, negative]);
     const model = config.imageModel || config.model;
+    const progress = busy ? Math.min(94, 4 + Math.round(elapsed * 0.7)) : 0;
     const history = useAssetStore((state) => state.assets).filter((asset): asset is Extract<Asset, { kind: "image" }> => asset.kind === "image" && asset.source === "造型台").sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
     useEffect(() => { if (!promptDirty) setPrompt(generatedPrompt); }, [generatedPrompt, promptDirty]);
@@ -98,14 +100,16 @@ export function PosewearStudio({ ctx, mode, canvas }: { ctx: PluginContext; mode
         setError("");
         setResults([]);
         try {
-            const response = await ctx.models.generateImage({ prompt: prompt.trim(), references: referenceUrls(selected), count: Math.max(1, Math.min(4, Number(count) || 1)), size: ratio === "auto" ? await autoSize(selected, scale, ctx.signal) : computeMediaSize(scale, ratio), outputFormat: "png", model: model || undefined, signal: ctx.signal });
+            const size = ratio === "auto" ? await autoSize(selected, scale, ctx.signal) : computeMediaSize(scale, ratio);
+            const references = await Promise.all(referenceUrls(selected).map((url) => referenceDataUrl(url, ctx.signal)));
+            const response = await ctx.models.generateImage({ prompt: prompt.trim(), references, count: Math.max(1, Math.min(4, Number(count) || 1)), size, outputFormat: "png", model: model || undefined, signal: ctx.signal });
             const next: PosewearResult[] = [];
             for (const dataUrl of response.images) {
                 ctx.signal.throwIfAborted();
                 const blob = await (await fetch(dataUrl)).blob();
                 const stored = await ctx.images.store(blob, ctx.signal);
                 const title = `造型台 ${selectedEntries[0]?.item.title || "生成结果"}`.slice(0, 40);
-                await registerMediaAsset({ kind: "image", title, source: "造型台", storageKey: stored.storageKey, url: stored.url, width: stored.width, height: stored.height, bytes: stored.bytes, mimeType: stored.mimeType, metadata: { prompt: prompt.trim(), model } }).catch((error) => console.error("[posewear] register asset", error));
+                await registerMediaAsset({ kind: "image", title, source: "造型台", storageKey: stored.storageKey, url: stored.url, width: stored.width, height: stored.height, bytes: stored.bytes, mimeType: stored.mimeType, metadata: { prompt: prompt.trim(), model, references: selectedEntries.map(({ item, angle }) => ({ title: item.title, thumb: posewearImage(item, angle, "thumb"), angle: item.images[angle]?.label || "" })) } }).catch((error) => console.error("[posewear] register asset", error));
                 next.push({ id: nanoid(), title, ...stored });
             }
             setResults(next);
@@ -187,8 +191,8 @@ export function PosewearStudio({ ctx, mode, canvas }: { ctx: PluginContext; mode
                     <textarea value={prompt} onChange={(event) => { setPromptDirty(true); setPrompt(event.target.value); }} aria-label="造型提示词" className="min-h-0 flex-1 resize-none rounded-xl border bg-transparent px-3 py-2.5 text-sm leading-6 outline-none focus-visible:ring-2 focus-visible:ring-ring" />
                 </div>
                 <div className="sticky bottom-0 z-10 shrink-0 border-t bg-background p-3 lg:static">
-                    <Button type="button" className="w-full" disabled={busy || !prompt.trim()} onClick={() => void generate()}>{busy ? <LoaderCircle className="size-4 animate-spin" /> : <Sparkles className="size-4" />}{busy ? `正在生成 · ${elapsed}s` : "生成造型图"}</Button>
-                    {busy ? <div className="mt-2 h-1 overflow-hidden rounded-full bg-muted"><div className="h-full w-1/2 animate-pulse rounded-full bg-foreground/60" /></div> : null}
+                    <Button type="button" className="w-full" disabled={busy || !prompt.trim()} onClick={() => void generate()}>{busy ? <LoaderCircle className="size-4 animate-spin" /> : <Sparkles className="size-4" />}{busy ? `正在生成 · ${elapsed}s · ${progress}%` : "生成造型图"}</Button>
+                    {busy ? <div className="mt-2 h-1 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-foreground/60 transition-[width] duration-500" style={{ width: `${progress}%` }} /></div> : null}
                     {error ? <p className="mt-2 text-[11px] leading-5 text-destructive">{error}</p> : !canvas ? <p className="mt-2 text-[11px] leading-5 text-muted-foreground">生成结果会自动加入「我的资产」，可在画布资产面板插入画布。</p> : null}
                 </div>
             </aside>
@@ -202,6 +206,7 @@ export function PosewearStudio({ ctx, mode, canvas }: { ctx: PluginContext; mode
                     </button>
                     <div className="space-y-1.5 p-2">
                         <div className="line-clamp-1 text-[11px] font-medium">{asset.title}</div>
+                        {(() => { const meta = asset.metadata as { prompt?: string; references?: { title: string; thumb: string }[] } | undefined; return meta ? <><p className="line-clamp-2 text-[10px] leading-4 text-muted-foreground">{meta.prompt}</p>{meta.references?.length ? <div className="flex gap-1">{meta.references.slice(0, 6).map((reference) => <img key={`${reference.title}-${reference.thumb}`} src={reference.thumb} alt={reference.title} title={reference.title} className="size-7 rounded border object-cover" />)}</div> : null}</> : null; })()}
                         <div className="text-[10px] text-muted-foreground">{new Date(asset.createdAt).toLocaleString("zh-CN")}</div>
                         <div className="flex gap-1">
                             {canvas ? <Button type="button" size="xs" className="flex-1" onClick={() => void insert({ id: asset.id, title: asset.title, url: asset.data.dataUrl || "", storageKey: asset.data.storageKey, width: asset.data.width, height: asset.data.height, bytes: asset.data.bytes, mimeType: asset.data.mimeType })}>插入画布</Button> : null}
@@ -212,9 +217,27 @@ export function PosewearStudio({ ctx, mode, canvas }: { ctx: PluginContext; mode
             </div> : <div className="py-16 text-center text-sm text-muted-foreground">还没有生成记录。生成结果会自动保存在这里。</div>}
         </CanvasDialog>
         <CanvasDialog title={historyPreview?.title || "预览"} open={Boolean(historyPreview)} width={900} top onClose={() => setHistoryPreview(null)}>
-            {historyPreview?.storageKey ? <ImageThumbnail storageKey={historyPreview.storageKey} alt={historyPreview.title} className="max-h-[72dvh] w-full object-contain" /> : historyPreview?.src ? <img src={historyPreview.src} alt={historyPreview.title} className="max-h-[72dvh] w-full rounded-lg object-contain" /> : null}
+            {historyPreview?.storageKey ? <ImageThumbnail storageKey={historyPreview.storageKey} alt={historyPreview.title} fit="contain" className="max-h-[72dvh] w-full" /> : historyPreview?.src ? <img src={historyPreview.src} alt={historyPreview.title} className="max-h-[72dvh] w-full rounded-lg object-contain" /> : null}
         </CanvasDialog>
     </div>;
+}
+
+async function referenceDataUrl(url: string, signal: AbortSignal) {
+    try {
+        const response = await fetch(network.url(url), { signal });
+        if (!response.ok) throw new Error("reference");
+        const blob = await response.blob();
+        if (!blob.type.startsWith("image/")) throw new Error("reference");
+        return await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result));
+            reader.onerror = () => reject(reader.error || new Error("参考图读取失败"));
+            reader.readAsDataURL(blob);
+        });
+    } catch {
+        signal.throwIfAborted();
+        return url;
+    }
 }
 
 const fieldClass = "h-8 w-full min-w-0 rounded-md border bg-transparent px-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring";

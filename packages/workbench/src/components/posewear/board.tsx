@@ -88,8 +88,8 @@ export function PosewearBoard({ selections, positions, setPositions, onRemove, o
     const move = (event: ReactPointerEvent) => {
         const state = drag.current;
         if (!state) return;
-        const x = Math.max(0, state.x + (event.clientX - state.startX) / view.k);
-        const y = Math.max(0, state.y + (event.clientY - state.startY) / view.k);
+        const x = state.x + (event.clientX - state.startX) / view.k;
+        const y = state.y + (event.clientY - state.startY) / view.k;
         if (state.kind === "output") setOutput({ x, y });
         else if (state.key) setPositions((current) => ({ ...current, [state.key!]: { x, y } }));
     };
@@ -196,7 +196,7 @@ function ReferenceCard({ entry, number, position, width, onPointerDown, onPointe
             <div className="line-clamp-1 text-[10px] font-medium">{entry.item.title}</div>
             {entry.item.images.length > 1 ? <div className="flex flex-nowrap gap-0.5 overflow-hidden">
                 {entry.item.images.map((image, index) => <button key={`${image.label}-${index}`} type="button" title={image.label} onClick={() => onAngle(index)}
-                    className={cn("whitespace-nowrap rounded-md border px-1 py-0.5 text-[9px]", index === entry.angle ? "border-foreground bg-foreground text-background" : "text-muted-foreground hover:text-foreground")}>{image.label.length > 2 ? image.label.slice(0, 2) : image.label || index + 1}</button>)}
+                    className={cn("whitespace-nowrap rounded-md border px-1 py-1 text-[10px]", index === entry.angle ? "border-foreground bg-foreground text-background" : "text-muted-foreground hover:text-foreground")}>{image.label.length > 2 ? image.label.slice(0, 2) : image.label || index + 1}</button>)}
             </div> : null}
         </div>
         <button type="button" aria-label="调整卡片大小" className="absolute bottom-0 right-0 z-20 size-5 cursor-nwse-resize"
@@ -231,7 +231,7 @@ function OutputCard({ result, results, position, width, canvas, onPointerDown, o
             <button type="button" className="text-muted-foreground hover:text-foreground disabled:opacity-40" disabled={!result} onClick={onDownload} aria-label="下载生成结果" title="下载"><Download className="size-3.5" /></button>
         </div>
         {result ? <button type="button" onClick={onPreview} className="group relative block w-full overflow-hidden bg-muted/40">
-            {result.storageKey ? <ImageThumbnail storageKey={result.storageKey} alt={result.title} className="w-full object-contain" />
+            {result.storageKey ? <ImageThumbnail storageKey={result.storageKey} alt={result.title} fit="contain" className="max-h-[420px] w-full" />
                 : <img src={result.url} alt={result.title} className="w-full object-contain" />}
             <span className="absolute inset-0 grid place-items-center bg-black/0 text-white opacity-0 transition group-hover:bg-black/25 group-hover:opacity-100"><Maximize2 className="size-4" /></span>
         </button> : <div className="grid aspect-square place-items-center border-b border-dashed bg-muted/20 p-4 text-center">

@@ -142,7 +142,7 @@ function PickerCard({ item, selected, filterAngle, onPick }: { item: PosewearIte
         </button>
         {item.images.length > 1 ? <div className="flex flex-nowrap gap-0.5 px-2.5 pb-2.5 pt-0.5">
             {item.images.map((image, index) => <button key={`${image.label}-${index}`} type="button" title={image.label} onClick={() => onPick(index)}
-                className={cn("whitespace-nowrap rounded-md border px-1 py-0.5 text-[9px]", index === angle ? "border-foreground bg-foreground text-background" : "text-muted-foreground hover:text-foreground")}>{image.label.length > 2 ? image.label.slice(0, 2) : image.label || index + 1}</button>)}
+                className={cn("whitespace-nowrap rounded-md border px-1 py-1 text-[10px]", index === angle ? "border-foreground bg-foreground text-background" : "text-muted-foreground hover:text-foreground")}>{image.label.length > 2 ? image.label.slice(0, 2) : image.label || index + 1}</button>)}
         </div> : null}
     </div>;
 }
