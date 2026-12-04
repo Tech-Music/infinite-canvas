@@ -53,6 +53,7 @@ export function CanvasNodePromptPanel({ ctx, mode, onImageSettingsOpenChange }: 
     const canUseReferences = mentionReferences.some((reference) => reference.nodeId !== node.id && (mode === "audio" ? reference.kind === "text" : mode !== "text" || reference.kind === "text" || reference.kind === "image"));
     const [prompt, setPrompt] = useState(node.metadata?.composerContent ?? node.metadata?.prompt ?? "");
     const [expanded, setExpanded] = useState(false);
+    const [elapsed, setElapsed] = useState(0);
     const report = (error: unknown) => { if (!ctx.scope.signal.aborted) void toast.error(getPluginErrorMessage(error), workbenchMessageOptions.error); };
     const onConfigChange = (nodeId: string, patch: Partial<CanvasNodeData["metadata"]>) => {
         const current = ctx.getNode(nodeId);
@@ -72,6 +73,12 @@ export function CanvasNodePromptPanel({ ctx, mode, onImageSettingsOpenChange }: 
         setPrompt(node.metadata?.composerContent ?? node.metadata?.prompt ?? "");
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [node.id]);
+    useEffect(() => {
+        if (!isRunning) { setElapsed(0); return; }
+        const started = Date.now();
+        const timer = window.setInterval(() => setElapsed(Math.floor((Date.now() - started) / 1000)), 500);
+        return () => window.clearInterval(timer);
+    }, [isRunning, node.id]);
 
     const updatePrompt = (value: string) => {
         setPrompt(value);
@@ -160,7 +167,7 @@ export function CanvasNodePromptPanel({ ctx, mode, onImageSettingsOpenChange }: 
                             <>
                                 <LoaderCircle className="size-4 animate-spin" />
                                 <Square className="size-3.5 fill-current" />
-                                <span className="text-xs font-medium">停止</span>
+                                <span className="text-xs font-medium">停止 · {elapsed}s</span>
                             </>
                         ) : (
                             <ArrowUp className="size-4" />

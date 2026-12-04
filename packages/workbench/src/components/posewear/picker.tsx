@@ -69,7 +69,7 @@ export function PosewearPicker({ open, category, initialLibrary, selected, onPic
     const activeFilters = Object.entries(filters).filter(([, value]) => value);
 
     return <CanvasDialog title={`选择${categoryEntry.label}素材`} open={open} width={1240} top onClose={onClose}>
-        <div className="flex h-[min(760px,84dvh)] min-h-[500px] flex-col gap-4">
+        <div className="flex h-[min(740px,80dvh)] min-h-[500px] flex-col gap-4">
             <div className="flex flex-wrap items-center gap-1 border-b pb-2">
                 {categoryEntry.libraries.map((id) => <button key={id} type="button" onClick={() => setLibrary(id)}
                     className={cn("rounded-full border px-4 py-2 text-sm transition", id === library ? "border-foreground bg-foreground text-background" : "text-muted-foreground hover:text-foreground")}>{POSEWEAR_LIBRARIES[id].label}</button>)}
@@ -142,7 +142,7 @@ function PickerCard({ item, selected, filterAngle, onPick }: { item: PosewearIte
         </button>
         {item.images.length > 1 ? <div className="flex flex-nowrap gap-0.5 px-2.5 pb-2.5 pt-0.5">
             {item.images.map((image, index) => <button key={`${image.label}-${index}`} type="button" title={image.label} onClick={() => onPick(index)}
-                className={cn("whitespace-nowrap rounded-md border px-1 py-0.5 text-[9px]", index === angle ? "border-foreground bg-foreground text-background" : "text-muted-foreground hover:text-foreground")}>{image.label || index + 1}</button>)}
+                className={cn("whitespace-nowrap rounded-md border px-1 py-0.5 text-[9px]", index === angle ? "border-foreground bg-foreground text-background" : "text-muted-foreground hover:text-foreground")}>{image.label.length > 2 ? image.label.slice(0, 2) : image.label || index + 1}</button>)}
         </div> : null}
     </div>;
 }

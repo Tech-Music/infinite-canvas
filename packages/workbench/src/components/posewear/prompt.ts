@@ -48,6 +48,7 @@ export const POSEWEAR_SHOTS = [
 ] as const;
 
 export const POSEWEAR_RATIOS = ["auto", "1:1", "3:4", "2:3", "4:3", "16:9", "9:16"] as const;
+export const POSEWEAR_SCALES = ["1k", "2k"] as const;
 
 export function flattenSelections(selections: PosewearSelections) {
     return POSEWEAR_SLOT_ORDER.flatMap((slot) => selections[slot].map((selection) => ({ ...selection, slot })));
@@ -109,7 +110,7 @@ export function buildPosewearPrompt(selections: PosewearSelections, options: {
     }
     if (hair.length) {
         const labels = hair.map((selection) => angleLabel(selection)).filter(Boolean).join("、");
-        lines.push(`发型：按照${refs(hair)} 调整发型${labels ? `（${labels}）` : ""}，准确还原轮廓、长度、分缝、刘海、质感和颜色，只改变发型，保留人物面部和身份。`);
+        lines.push(`发型（必须替换）：最终发型必须严格采用${refs(hair)}${labels ? `（${labels}）` : ""}的长度、轮廓、卷度、刘海、分缝、质感和颜色；不要保留人物原图中的发型，也不要把原发型作为默认。发型参考的权重高于人物原图发型，只保留人物面部、身份和肤色。`);
     }
     if (scenes.length) {
         const details = scenes.map(({ item }) => item.description).filter(Boolean);

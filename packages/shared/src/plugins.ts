@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ModelExecutionError } from "./model-http.js";
 import { maxSatisfying, satisfies } from "semver";
 
 export const DEFAULT_PLUGIN_REGISTRY = "https://raw.githubusercontent.com/basketikun/infinite-canvas/plugins-dist-v1/index.json";
@@ -135,7 +136,10 @@ export function readPluginPackage(value: unknown): PluginPackage {
 }
 
 export function getPluginErrorMessage(error: unknown) {
-    return error instanceof PluginError ? pluginErrorMessages[error.code] : pluginErrorMessages.PLUGIN_OPERATION_FAILED;
+    if (error instanceof PluginError && error.code === "PLUGIN_OPERATION_FAILED" && error.cause instanceof ModelExecutionError) return error.cause.message;
+    if (error instanceof PluginError) return pluginErrorMessages[error.code];
+    if (error instanceof ModelExecutionError) return error.message;
+    return pluginErrorMessages.PLUGIN_OPERATION_FAILED;
 }
 
 /**
